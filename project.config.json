@@ -1,0 +1,10 @@
+{
+  "description": "我的破烂小店 抖音小游戏",
+  "appid": "ttcdc6bb7b53bec45802",
+  "projectname": "我的破烂小店",
+  "compileType": "game",
+  "setting": {
+    "es6": true,
+    "minified": false
+  }
+}
