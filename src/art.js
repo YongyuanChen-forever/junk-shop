@@ -118,7 +118,7 @@ function drawItem(ctx, id, x, y, scale = 1) {
   ctx.restore();
 }
 
-function drawShopScene(ctx, state, time) {
+function drawLegacyShopScene(ctx, state, time) {
   const walls = ['#b7d3c9', '#bad0d8', '#c7d6c4', '#d8c6cc', '#c4d4e0'];
   ctx.fillStyle = '#dce9dc'; ctx.fillRect(0, 98, 390, 258);
   ctx.fillStyle = walls[state.shopLevel]; ctx.fillRect(0, 139, 390, 180);
@@ -161,5 +161,81 @@ function drawShopScene(ctx, state, time) {
     }
   }
 }
+
+function drawCustomer(ctx, x, y, id, time, scale = 1) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
+  const colors = { neighbor: '#e58b69', regular: '#77b498', craftsman: '#708fb6', collector: '#bd8492', curator: '#637d9e' };
+  const coat = colors[id] || colors.neighbor;
+  const bob = Math.sin(time * 0.0018) * 0.7;
+  ctx.translate(0, bob);
+  box(ctx, -35, -6, 70, 65, 18, coat, '#394c4130', 2);
+  ctx.beginPath(); ctx.moveTo(-18, -8); ctx.lineTo(0, 8); ctx.lineTo(18, -8);
+  ctx.strokeStyle = '#fff0d4'; ctx.lineWidth = 7; ctx.stroke();
+  ellipse(ctx, -4, -40, 29, 35, '#f4c6a2', '#be977c', 1.5);
+  ctx.beginPath(); ctx.moveTo(-34, -42);
+  ctx.bezierCurveTo(-37, -85, 29, -86, 28, -38);
+  ctx.quadraticCurveTo(20, -43, 17, -58);
+  ctx.quadraticCurveTo(-4, -42, -34, -42); ctx.closePath();
+  ctx.fillStyle = id === 'collector' ? '#a7acaa' : '#4b5b4e'; ctx.fill();
+  ellipse(ctx, -14, -39, 2.5, 3, '#394c41'); ellipse(ctx, 9, -39, 2.5, 3, '#394c41');
+  ellipse(ctx, -19, -27, 5, 3, '#e7a18280'); ellipse(ctx, 15, -27, 5, 3, '#e7a18280');
+  ctx.beginPath(); ctx.moveTo(-8, -22); ctx.quadraticCurveTo(-2, -17, 4, -23);
+  ctx.strokeStyle = '#9b6b56'; ctx.lineWidth = 1.5; ctx.stroke();
+  if (id === 'craftsman' || id === 'curator') {
+    ellipse(ctx, -14, -39, 8, 7, null, '#59665d', 1.5);
+    ellipse(ctx, 9, -39, 8, 7, null, '#59665d', 1.5);
+    line(ctx, -6, -39, 1, -39, '#59665d', 1.5);
+  }
+  line(ctx, -33, 16, -47, 44, coat, 15); line(ctx, 33, 16, 45, 44, coat, 15);
+  ellipse(ctx, -43, 44, 9, 7, '#f4c6a2'); ellipse(ctx, 41, 44, 9, 7, '#f4c6a2');
+  ctx.restore();
+}
+
+function drawShopScene(ctx, state, time, layout) {
+  if (!layout) { drawLegacyShopScene(ctx, state, time); return; }
+  const { top, bottom, image } = layout;
+  const h = bottom - top;
+  ctx.save(); ctx.beginPath(); ctx.rect(0, top, 390, h); ctx.clip();
+  ctx.fillStyle = '#cfe8e6'; ctx.fillRect(0, top, 390, h);
+  if (image && image.width) {
+    const imageHeight = 390 * image.height / image.width;
+    ctx.drawImage(image, 0, bottom - 390, 390, imageHeight);
+  } else {
+    const counterY = bottom - 35;
+    ctx.fillStyle = '#eaf3e4'; ctx.fillRect(0, top, 390, h);
+    ctx.fillStyle = '#d7e6d5'; ctx.fillRect(0, top + 18, 390, h - 18);
+    for (let i = 0; i < 10; i++) {
+      ctx.fillStyle = i % 2 ? '#fff7e9' : '#ec8971'; ctx.fillRect(i * 39, top, 39, 27);
+      ellipse(ctx, i * 39 + 19.5, top + 25, 19.5, 6, ctx.fillStyle);
+    }
+    box(ctx, 13, top + 39, 80, h - 84, 2, '#b8d9dc', '#719f95', 3);
+    line(ctx, 53, top + 39, 53, counterY - 16, '#f7f9ec', 4);
+    box(ctx, 290, top + 48, 87, 62, 3, '#739a85', '#517b69', 2);
+    line(ctx, 293, top + 81, 374, top + 81, '#ced9b2', 3);
+    drawItem(ctx, 'radio', 314, top + 69, 0.22);
+    drawItem(ctx, 'vase', 353, top + 70, 0.18);
+    drawItem(ctx, 'camera', 331, top + 100, 0.21);
+    box(ctx, 0, counterY, 390, 14, 2, '#f2d49d', '#bbac86', 1);
+    ctx.fillStyle = '#6b9c82'; ctx.fillRect(0, counterY + 14, 390, 35);
+    for (let i = 0; i < 6; i++) line(ctx, 30 + i * 63, counterY + 17, 30 + i * 63, bottom, '#4d856c', 1);
+  }
+  if (state.item && state.stage !== 'summary') {
+    if (state.stage !== 'walked') drawCustomer(ctx, 69, bottom - Math.min(78, h * 0.46), state.item.customerId, time, Math.min(0.90, h / 177));
+    ellipse(ctx, 235, bottom - 28, 70, 10, '#ffffffcb');
+    const objectScale = Math.min(0.85, (h - 22) / 176);
+    drawItem(ctx, state.item.id, 235, bottom - Math.min(83, h * 0.50) + Math.sin(time * 0.0024) * 1.2, objectScale);
+    if (state.stage === 'repair') {
+      line(ctx, 345, bottom - 52, 360, bottom - 70, '#507568', 4);
+      line(ctx, 353, bottom - 72, 368, bottom - 64, '#718a7a', 5);
+    }
+  } else {
+    box(ctx, 152, bottom - 98, 104, 64, 3, '#fbfaf0', '#237d65', 2);
+    ctx.fillStyle = '#237d65'; ctx.font = 'bold 17px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('今日打烊', 204, bottom - 65);
+    ctx.font = '12px "Microsoft YaHei", sans-serif'; ctx.fillText('明天见', 204, bottom - 44);
+  }
+  ctx.restore();
+}
+
 module.exports = { box, ellipse, line, drawItem, drawShopScene };
 const { SHOP_STAGES } = require('./progression');

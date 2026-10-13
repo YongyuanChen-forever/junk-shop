@@ -1,5 +1,5 @@
 const { createPlatform } = require('./platform');
-const { box, ellipse, line, drawShopScene } = require('./art');
+const { box, ellipse, line, drawShopScene, drawItem } = require('./art');
 const { ITEMS } = require('./catalog');
 const {
   DAILY_CUSTOMERS, restoreGame, offerPrices, offer, acceptCounter,
@@ -8,16 +8,10 @@ const {
   SKILLS, COLLECTION_REWARDS, DAILY_GOALS, skillLevel, unlockedItems, nextShopGoal,
   inspect, appraisalEstimate, claimDaily, claimCollection, claimOrder, nextOrder, requestReward
 } = require('./core');
+const { COLORS: C, DESIGN_WIDTH, DESIGN_HEIGHT, AUTHOR_TO_DESIGN, layoutViewport, text, fitText, dashedLine } = require('./ui');
 
 const WIDTH = 390;
-const HEIGHT = 844;
 const SAVE_KEY = 'my-secondhand-shop-v1';
-const C = {
-  dark: '#203f40', teal: '#2b7770', coral: '#e56e57', ink: '#243a3a',
-  muted: '#697e79', cream: '#f6f4e9', line: '#dce5df', pale: '#eaf3ee',
-  gold: '#edbd73', white: '#ffffff'
-};
-
 const platform = createPlatform();
 const canvas = platform.canvas;
 const ctx = canvas.getContext('2d');
@@ -26,61 +20,112 @@ let scale = 1;
 let offsetX = 0;
 let offsetY = 0;
 let dpr = 1;
+let height = DESIGN_HEIGHT / AUTHOR_TO_DESIGN;
 let buttons = [];
 let ledgerTab = null;
+let growthSection = 'road';
+let collectionPage = 0;
 let adPending = false;
+let touchFeedback = null;
+let sceneAsset = null;
+let sceneAssetStatus = 'loading';
+
+function loadSceneAsset() {
+  try {
+    const image = typeof tt !== 'undefined' && tt.createImage ? tt.createImage() :
+      typeof Image !== 'undefined' ? new Image() : null;
+    if (!image) { sceneAssetStatus = 'fallback'; return; }
+    image.onload = () => { sceneAsset = image; sceneAssetStatus = 'loaded'; };
+    image.onerror = () => { sceneAssetStatus = 'fallback'; };
+    image.src = 'assets/ui/shop-scene.png';
+  } catch (_) { sceneAssetStatus = 'fallback'; }
+}
 
 function resize() {
   const view = platform.viewport();
+  const layout = layoutViewport(view);
   dpr = view.dpr;
   canvas.width = Math.round(view.width * dpr);
   canvas.height = Math.round(view.height * dpr);
-  const safeHeight = Math.max(1, view.height - view.safeTop - view.safeBottom);
-  scale = Math.min(view.width / WIDTH, safeHeight / HEIGHT);
-  offsetX = (view.width - WIDTH * scale) / 2;
-  offsetY = view.safeTop + (safeHeight - HEIGHT * scale) / 2;
+  scale = layout.scale;
+  height = layout.height;
+  offsetX = layout.offsetX;
+  offsetY = layout.offsetY;
+}
+const label = (...args) => text(ctx, ...args);
+const fitLabel = (...args) => fitText(ctx, ...args);
+function money(value) { return `¥${Math.abs(value).toLocaleString('zh-CN')}`; }
+function compactMoney(value) {
+  if (Math.abs(value) >= 1e8) return `¥${(Math.abs(value) / 1e8).toFixed(2)}亿`;
+  if (Math.abs(value) >= 1e5) return `¥${(Math.abs(value) / 1e4).toFixed(1)}万`;
+  return money(value);
+}
+function divider(y) { dashedLine(ctx, 22, y, 368); }
+function sceneBottom() { return Math.max(220, 264 + (height - 694) * (height < 694 ? 0.95 : 0.78)); }
+
+function icon(kind, x, y, color = C.teal, size = 18) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(size / 18, size / 18);
+  if (kind === 'close') {
+    line(ctx, -5, -5, 5, 5, color, 2); line(ctx, -5, 5, 5, -5, color, 2);
+  } else if (kind === 'arrow') {
+    line(ctx, -6, 0, 6, 0, color, 2); line(ctx, 2, -4, 6, 0, color, 2); line(ctx, 2, 4, 6, 0, color, 2);
+  } else if (kind === 'inspect') {
+    ellipse(ctx, -2, -2, 5, 5, null, color, 2); line(ctx, 2, 2, 7, 7, color, 2.5);
+  } else if (kind === 'ledger') {
+    box(ctx, -6, -8, 12, 16, 2, null, color, 1.6);
+    line(ctx, -2, -3, 3, -3, color, 1.5); line(ctx, -2, 1, 3, 1, color, 1.5);
+  } else if (kind === 'collection') {
+    box(ctx, -7, -6, 14, 13, 2, null, color, 1.6); line(ctx, -7, -1, 7, -1, color, 1.4);
+    box(ctx, -2, -8, 4, 4, 1, color);
+  } else if (kind === 'check') {
+    line(ctx, -6, 0, -2, 4, color, 2.3); line(ctx, -2, 4, 6, -5, color, 2.3);
+  } else if (kind === 'play') {
+    ctx.beginPath(); ctx.moveTo(-4, -6); ctx.lineTo(6, 0); ctx.lineTo(-4, 6); ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+  }
+  ctx.restore();
 }
 
-function label(value, x, y, size = 16, color = C.ink, weight = 'normal', align = 'left') {
-  ctx.fillStyle = color;
-  ctx.font = `${weight} ${size}px sans-serif`;
-  ctx.textAlign = align;
-  ctx.textBaseline = 'alphabetic';
-  ctx.fillText(value, x, y);
-}
-function fitLabel(value, x, y, width, size = 14, color = C.ink, weight = 'normal', align = 'left') {
-  let fitted = size;
-  ctx.font = `${weight} ${fitted}px sans-serif`;
-  while (fitted > 9 && ctx.measureText(value).width > width) { fitted -= 0.5; ctx.font = `${weight} ${fitted}px sans-serif`; }
-  label(value, x, y, fitted, color, weight, align);
-}
-function pill(x, y, text, color = C.pale, foreground = C.teal) {
-  ctx.font = 'bold 12px sans-serif';
-  const width = Math.max(65, ctx.measureText(text).width + 23);
-  box(ctx, x, y, width, 25, 12, color);
-  label(text, x + width / 2, y + 17, 12, foreground, 'bold', 'center');
-}
-function button(x, y, w, h, title, action, style = 'primary', detail = '') {
+function button(x, y, w, h, title, action, style = 'primary', detail = '', glyph = null) {
   const disabled = style === 'disabled' || adPending;
-  const background = style === 'primary' ? C.teal : style === 'coral' ? C.coral :
-    disabled ? '#e6eae5' : style === 'outline' ? C.white : C.pale;
-  const foreground = style === 'primary' || style === 'coral' ? C.white : disabled ? '#a5b1aa' : C.dark;
-  box(ctx, x, y, w, h, 8, background, style === 'outline' ? C.line : null, 1.5);
-  fitLabel(title, x + w / 2, y + (detail ? h / 2 - 2 : h / 2 + 6), w - 16, detail ? 15 : 16, foreground, 'bold', 'center');
-  if (detail) fitLabel(detail, x + w / 2, y + h / 2 + 18, w - 16, 12, style === 'primary' || style === 'coral' ? '#e8f7ec' : C.muted, 'normal', 'center');
-  if (!disabled && action) buttons.push({ x, y, w, h, action });
+  const solid = style === 'primary' || style === 'coral';
+  const background = disabled ? '#edf0eb' : style === 'primary' ? C.teal : style === 'coral' ? C.coral :
+    style === 'outline' ? C.white : C.pale;
+  const foreground = disabled ? '#929f98' : solid ? C.white : C.dark;
+  if (solid && !disabled) box(ctx, x, y + 3, w, h, 7, style === 'coral' ? '#b85649' : '#165b47');
+  box(ctx, x, y, w, h, 7, background, solid ? null : disabled ? '#e1e6e0' : C.line, 1);
+  if (solid && !disabled) line(ctx, x + 11, y + 2, x + w - 11, y + 2, '#ffffff35', 1);
+  const labelX = x + w / 2 + (glyph ? 10 : 0);
+  if (glyph) icon(glyph, glyph === 'close' ? x + w / 2 : x + Math.max(21, (w - Math.min(180, title.length * 15)) / 2 - 8), y + h / 2 - (detail ? 7 : 0), foreground, 17);
+  if (glyph !== 'close') {
+    fitLabel(title, labelX, y + (detail ? h / 2 - 2 : h / 2 + 5.5), w - (glyph ? 44 : 18), detail ? 14 : 15, foreground, 'bold', 'center');
+    if (detail) fitLabel(detail, x + w / 2, y + h / 2 + 17, w - 18, 11.5,
+      disabled ? '#84928a' : solid ? '#ffffffdb' : C.muted, 'normal', 'center');
+  }
+  buttons.push({ x, y, w, h, title, action, disabled });
 }
-function divider(y) { line(ctx, 20, y, 370, y, C.line, 1); }
+
+function progressBar(x, y, w, value, color = C.teal) {
+  box(ctx, x, y, w, 5, 2.5, C.line);
+  if (value > 0) box(ctx, x, y, Math.max(5, w * Math.min(1, value)), 5, 2.5, color);
+}
+
 function panelBase(tag, title, subtitle) {
-  box(ctx, 0, 348, 390, 515, 18, C.white);
-  ctx.fillStyle = C.white; ctx.fillRect(0, 369, 390, 475);
-  pill(20, 368, tag);
-  label(title, 20, 423, 26, C.dark, 'bold');
-  if (subtitle) fitLabel(subtitle, 20, 452, 350, 14, C.muted);
+  const top = sceneBottom();
+  const compact = height < 670;
+  ctx.fillStyle = C.cream; ctx.fillRect(0, top, WIDTH, height - top);
+  line(ctx, 0, top, WIDTH, top, '#dddace', 1);
+  if (!compact) {
+    box(ctx, 22, top + 15, 7, 7, 1, C.coral);
+    label(tag, 36, top + 23, 11.5, C.teal, 'bold');
+  }
+  label(title, 22, top + (compact ? 33 : 55), compact ? 21 : 23, C.dark, 'bold');
+  if (subtitle) fitLabel(subtitle, 22, top + (compact ? 54 : 79), 346, 12, C.muted);
+  return top;
 }
-function money(value) { return `¥${Math.abs(value).toLocaleString('zh-CN')}`; }
+
 function statusMessage() {
-  if (adPending || state.message) fitLabel(adPending ? '视频加载中…' : state.message, 195, 831, 354, 12, C.muted, 'normal', 'center');
+  if (adPending || state.message) fitLabel(adPending ? '视频加载中…' : state.message,
+    195, height - 11, 348, 11.5, C.muted, 'normal', 'center');
 }
 
 function rewarded(kind) {
@@ -94,269 +139,318 @@ function rewarded(kind) {
   return false;
 }
 
-function progressBar(x, y, w, value, color = C.teal) {
-  box(ctx, x, y, w, 5, 2, C.line);
-  if (value > 0) box(ctx, x, y, Math.max(5, w * Math.min(1, value)), 5, 2, color);
-}
-
 function drawHeader() {
-  ctx.fillStyle = C.dark; ctx.fillRect(0, 0, 390, 98);
-  ellipse(ctx, 32, 32, 13, 13, C.gold);
-  label('拾', 32, 37, 13, C.dark, 'bold', 'center');
-  label('我的破烂小店', 55, 38, 20, C.white, 'bold');
-  button(263, 12, 51, 31, '经营', () => { ledgerTab = 'growth'; return true; }, 'outline');
-  button(321, 12, 51, 31, '藏品', () => { ledgerTab = 'collection'; return true; }, 'outline');
-  label(SHOP_STAGES[state.shopLevel].name, 21, 73, 13, '#b9d7ce');
-  fitLabel(`第${state.day}天 ${Math.min(state.served + 1, DAILY_CUSTOMERS)}/${DAILY_CUSTOMERS}`, 126, 73, 94, 12, '#b9d7ce');
-  fitLabel(money(state.cash), 369, 73, 142, 19, C.gold, 'bold', 'right');
+  ctx.fillStyle = C.white; ctx.fillRect(0, 0, WIDTH, 72);
+  label('我的破烂小店', 19, 30, 22, C.dark, 'bold');
+  fitLabel(`${SHOP_STAGES[state.shopLevel].name} · 第${state.day}天`, 20, 54, 123, 12, C.muted);
+  fitLabel(compactMoney(state.cash), 245, 53, 98, 17, C.teal, 'bold', 'right');
+  button(263, 12, 52, 48, '经营', () => { ledgerTab = 'growth'; return true; }, 'soft');
+  button(321, 12, 52, 48, '藏品', () => { ledgerTab = 'collection'; return true; }, 'soft');
+  line(ctx, 0, 71, 390, 71, C.line, 1);
 }
 
 function drawTarget() {
   const next = nextShopGoal(state);
-  box(ctx, 14, 106, 362, 26, 4, '#203f40e8');
   const orderReady = state.order.progress >= state.order.quantity && !state.order.claimed;
   const dailyReady = DAILY_GOALS.some((goal) => state.daily[goal.id] >= goal.target && !state.daily.claimed.includes(goal.id));
+  ctx.fillStyle = '#edf5ef'; ctx.fillRect(0, 72, WIDTH, 44);
+  icon('ledger', 23, 94, C.teal, 17);
   const text = orderReady || dailyReady ? '委托 / 今日目标有奖励可领取' : next ?
     `下一站 ${next.name} · 成交 ${Math.min(next.salesNow, next.sales)}/${next.sales} · 藏品 ${next.kindsNow}/${next.kinds}` :
-    `拾光收藏馆 · 委托 ${state.order.sequence + 1} · 图鉴 ${Object.keys(state.collection).length}/10`;
-  fitLabel(text, 195, 124, 340, 12, '#f9efd2', 'bold', 'center');
-  if (!adPending) buttons.push({ x: 14, y: 106, w: 362, h: 26, action: () => { ledgerTab = orderReady || dailyReady ? 'orders' : 'growth'; return true; } });
-}
-
-function drawLedger() {
-  buttons = [];
-  ctx.fillStyle = 'rgba(22, 50, 48, .68)';
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  box(ctx, 12, 105, 366, 720, 8, C.white);
-  label('拾光经营手册', 28, 149, 24, C.dark, 'bold');
-  button(322, 119, 42, 40, '×', () => { ledgerTab = null; return true; }, 'outline');
-  [['growth', '成长'], ['orders', '委托'], ['collection', '藏品']].forEach(([id, name], index) =>
-    button(25 + index * 116, 169, 109, 37, name, () => { ledgerTab = id; return true; }, ledgerTab === id ? 'primary' : 'soft'));
-  if (ledgerTab === 'growth') growthLedger();
-  else if (ledgerTab === 'orders') ordersLedger();
-  else collectionLedger();
-}
-
-function growthLedger() {
-  SHOP_STAGES.forEach((stage, index) => {
-    const y = 225 + index * 45;
-    const reached = index <= state.shopLevel;
-    ellipse(ctx, 38, y + 13, 10, 10, reached ? C.teal : '#cbd8d0');
-    label(index + 1, 38, y + 17, 11, C.white, 'bold', 'center');
-    label(stage.name, 58, y + 17, 15, reached ? C.dark : C.muted, 'bold');
-    label(index === state.shopLevel ? '营业中' : reached ? '已达成' : money(stage.cost), 354, y + 17, 12, index === state.shopLevel ? C.teal : C.muted, 'bold', 'right');
-    fitLabel(`${stage.unlock} · ${stage.customer}`, 58, y + 35, 295, 11, C.muted);
-  });
-  divider(452);
-  label('经营技能', 28, 480, 16, C.dark, 'bold');
-  SKILLS.forEach((skill, index) => {
-    const y = 497 + index * 53;
-    const level = skillLevel(state, skill.id);
-    label(`${skill.name} Lv.${level}`, 28, y + 17, 14, C.teal, 'bold');
-    label(level === 5 ? '已精通' : `${state.skills[skill.id] % skill.step}/${skill.step}`, 354, y + 17, 12, C.muted, 'normal', 'right');
-    label(skill.effect, 128, y + 17, 11, C.muted);
-    progressBar(28, y + 28, 326, level === 5 ? 1 : state.skills[skill.id] % skill.step / skill.step);
-  });
-  const next = nextShopGoal(state);
-  if (next) {
-    fitLabel(`下一站：${next.name} · 售价加成 ${Math.round((next.multiplier - 1) * 100)}%`, 28, 679, 327, 14, C.dark, 'bold');
-    label(`成交 ${Math.min(next.salesNow, next.sales)}/${next.sales} · 藏品 ${next.kindsNow}/${next.kinds} · 资金 ${money(next.cost)}`, 28, 706, 12, C.muted);
-    button(26, 735, 338, 61, next.ready ? '升级店铺' : '继续经营，达成升级目标', () => upgradeShop(state),
-      next.ready && state.stage === 'summary' ? 'coral' : 'disabled', state.stage === 'summary' ? '现金、成交与藏品达标即可升级' : '每日打烊后可办理升级');
-  } else {
-    label('收藏馆已经开张', 28, 690, 18, C.teal, 'bold');
-    label('继续收集全图鉴、精通技能和完成委托', 28, 721, 13, C.muted);
-    button(26, 752, 338, 45, '查看今日委托', () => { ledgerTab = 'orders'; return true; });
-  }
-}
-
-function ordersLedger() {
-  const order = state.order;
-  const type = itemType({ id: order.itemId });
-  label(`长期委托 #${order.sequence + 1}`, 28, 239, 17, C.dark, 'bold');
-  label(`${type.name} ×${order.quantity} · 品相至少 ${Math.round(order.condition * 100)}%`, 28, 269, 14, C.teal, 'bold');
-  label('功能正常且品相达标的成交自动交付', 28, 296, 12, C.muted);
-  progressBar(28, 311, 326, order.progress / order.quantity);
-  label(`已交付 ${order.progress}/${order.quantity} · 奖励 ${money(order.reward)}`, 28, 342, 13, C.dark);
-  button(28, 358, 326, 42, order.claimed ? '接取下一份委托' : order.progress >= order.quantity ? '领取委托奖励' : '等待符合要求的成交',
-    () => order.claimed ? nextOrder(state) : claimOrder(state), order.claimed || order.progress >= order.quantity ? 'primary' : 'disabled');
-  divider(420);
-  label('今日经营目标', 28, 451, 17, C.dark, 'bold');
-  DAILY_GOALS.forEach((goal, index) => {
-    const y = 474 + index * 87;
-    const claimed = state.daily.claimed.includes(goal.id);
-    label(goal.name, 28, y + 17, 15, C.dark, 'bold');
-    label(`${state.daily[goal.id]}/${goal.target} · 奖励 ${money(goal.reward)}`, 28, y + 44, 12, C.muted);
-    progressBar(28, y + 58, 199, state.daily[goal.id] / goal.target);
-    button(250, y + 7, 104, 46, claimed ? '已领取' : '领取', () => claimDaily(state, goal.id),
-      !claimed && state.daily[goal.id] >= goal.target ? 'coral' : 'disabled');
-  });
-  label('每日目标随新营业日更新；长期委托保留', 28, 774, 12, C.muted);
-}
-
-function collectionLedger() {
-  label(`已售种类 ${Object.keys(state.collection).length} / ${ITEMS.length}`, 28, 232, 14, C.teal, 'bold');
-  const pool = unlockedItems(state);
-  ITEMS.forEach((type, index) => {
-    const record = state.collection[type.id];
-    const y = 247 + index * 39;
-    if (index % 2 === 0) box(ctx, 22, y, 346, 37, 4, '#f2f7f2');
-    ellipse(ctx, 37, y + 19, 6, 6, record ? type.color : '#b7c7bf');
-    label(type.name, 54, y + 16, 13, record ? C.dark : C.muted, 'bold');
-    label(record ? `已售 ${record.sales} 件` : pool.some((entry) => entry.id === type.id) ? '等待首次成交' : '店铺升级后解锁', 54, y + 31, 10, C.muted);
-    label(record ? `最佳 ${record.bestProfit < 0 ? '-' : '+'}${money(record.bestProfit)}` : '等待发现',
-      356, y + 23, 12, record && record.bestProfit >= 0 ? C.teal : C.muted, 'bold', 'right');
-  });
-  COLLECTION_REWARDS.forEach((milestone, index) => {
-    const claimed = state.collectionClaimed.includes(milestone.kinds);
-    const ready = Object.keys(state.collection).length >= milestone.kinds;
-    button(26 + (index % 2) * 173, 654 + Math.floor(index / 2) * 70, 165, 61,
-      `${milestone.kinds}种 · ${milestone.name}`, () => claimCollection(state, milestone.kinds),
-      !claimed && ready ? 'coral' : 'disabled', claimed ? '已领取' : `奖励 ${money(milestone.reward)}`);
-  });
+    `委托 ${state.order.sequence + 1} · 图鉴 ${Object.keys(state.collection).length}/10`;
+  fitLabel(text, 39, 98, 292, 12, C.teal, 'bold');
+  icon('arrow', 360, 94, C.teal, 18);
+  buttons.push({ x: 0, y: 72, w: 390, h: 44, title: '经营目标', disabled: adPending,
+    action: () => { ledgerTab = orderReady || dailyReady ? 'orders' : 'growth'; return true; } });
 }
 
 function customerPanel() {
   const item = state.item;
   const type = itemType(item);
   const customer = CUSTOMERS.find((entry) => entry.id === item.customerId);
-  panelBase('上门鉴宝', '这件收不收？', `${type.name} · ${customer.name} · 品相 ${Math.round(item.condition * 100)}%`);
-  label('鉴定线索', 20, 482, 13, C.muted, 'bold');
+  const top = panelBase('上门鉴宝', '这件收不收？', `${type.name} · ${customer.name} · 品相 ${Math.round(item.condition * 100)}%`);
+  const compact = height < 670;
   item.clues.forEach((clue, index) => {
-    ellipse(ctx, 28, 500 + index * 23, 3, 3, index === 2 && item.rareMark ? C.coral : C.teal);
-    label(clue, 40, 505 + index * 23, 14, C.ink);
+    const y = top + (compact ? 78 : 104) + index * (compact ? 19 : 23);
+    ellipse(ctx, 28, y - 4, 2.7, 2.7, index === 2 && item.rareMark ? C.coral : C.teal);
+    fitLabel(clue, 40, y, 326, 13, C.ink);
   });
-  button(20, 566, 168, 39, item.inspected ? '已仔细鉴定' : '仔细鉴定', () => inspect(state), item.inspected ? 'disabled' : 'soft');
-  if (platform.hasRewardedAd()) button(202, 566, 168, 39, item.expert ? '专家已鉴定' : '视频 · 专家鉴定',
-    () => rewarded('expert'), item.expert ? 'disabled' : 'outline');
-  else label(`鉴定技能 Lv.${skillLevel(state, 'appraisal')}`, 285, 591, 13, C.teal, 'bold', 'center');
-  label(`开价 ${money(item.ask)}`, 20, 638, 19, C.dark, 'bold');
+  const inspectionY = top + (compact ? 126 : 167);
+  button(22, inspectionY, 169, 46, item.inspected ? '已仔细鉴定' : '仔细鉴定', () => inspect(state), item.inspected ? 'disabled' : 'soft', '', 'inspect');
+  if (platform.hasRewardedAd()) button(202, inspectionY, 166, 46, item.expert ? '专家已鉴定' : '视频 · 专家鉴定',
+    () => rewarded('expert'), item.expert ? 'disabled' : 'outline', '', 'play');
+  else label(`鉴定 Lv.${skillLevel(state, 'appraisal')}`, 367, inspectionY + 28, 12.5, C.teal, 'bold', 'right');
+  const offerY = height - 148;
+  label('老板开价', 22, offerY - 56, 12, C.muted);
+  fitLabel(money(item.ask), 22, offerY - 30, 138, 24, C.dark, 'bold');
   const estimate = appraisalEstimate(state);
-  const valueText = estimate ? estimate.exact ? `${estimate.rarity} · ${money(estimate.low)}` : `估价 ${money(estimate.low)}~${money(estimate.high)}` : '结合线索判断价值';
-  fitLabel(valueText, 369, 634, 205, 12, estimate && estimate.exact ? C.coral : C.muted, 'normal', 'right');
-  label('你的报价', 20, 665, 13, C.muted, 'bold');
-  const prices = offerPrices(item);
-  const names = ['试探', '稳妥', '原价'];
-  prices.forEach((price, index) => {
-    const x = 20 + index * 119;
-    button(x, 681, 111, 57, `${money(price)}`, () => offer(state, price),
-      price > state.cash ? 'disabled' : index === 1 ? 'primary' : 'outline');
-    label(names[index], x + 55.5, 756, 11, C.muted, 'normal', 'center');
-  });
-  button(20, 771, 350, 43, '这件先不收', () => passCustomer(state), 'soft');
+  const valueText = estimate ? estimate.exact ? `${estimate.rarity} · ${money(estimate.low)}` : `${money(estimate.low)}~${money(estimate.high)}` : '结合线索判断价值';
+  label(estimate ? '鉴定估价' : '尚未鉴定', 368, offerY - 56, 11.5, C.muted, 'normal', 'right');
+  fitLabel(valueText, 368, offerY - 32, 193, 13, estimate && estimate.exact ? C.coral : C.muted, 'bold', 'right');
+  const names = ['试探价', '稳妥价', '原价收'];
+  offerPrices(item).forEach((price, index) => button(22 + index * 119, offerY, 108, 60, money(price),
+    () => offer(state, price), price > state.cash ? 'disabled' : index === 1 ? 'primary' : 'outline', names[index]));
+  button(22, height - 70, 346, 46, '这件先不收', () => passCustomer(state), 'soft');
   statusMessage();
 }
 
 function counterPanel() {
   const item = state.item;
-  panelBase('讨价还价', '顾客摇了摇头', `${itemType(item).name} · 原开价 ${money(item.ask)}`);
-  box(ctx, 20, 481, 350, 139, 8, '#edf3eb');
-  label('“这个价卖不了。', 42, 521, 20, C.dark, 'bold');
-  label('再加一点，我就给你！”', 42, 552, 20, C.dark, 'bold');
-  label('顾客还价', 42, 592, 13, C.muted);
-  label(money(item.counter), 350, 595, 25, C.coral, 'bold', 'right');
-  label('你可以接受，也可以让顾客离开', 20, 660, 14, C.muted);
-  button(20, 683, 350, 62, `成交 ${money(item.counter)}`, () => acceptCounter(state),
-    item.counter > state.cash ? 'disabled' : 'primary');
-  button(20, 762, 350, 50, '算了，不收', () => passCustomer(state), 'outline');
+  const top = panelBase('讨价还价', '再加一点，就卖给你', `${itemType(item).name} · 原开价 ${money(item.ask)}`);
+  label('顾客还价', 22, top + 119, 13, C.muted);
+  fitLabel(money(item.counter), 368, top + 159, 275, 40, C.coral, 'bold', 'right');
+  divider(top + 180);
+  fitLabel('“这件东西还好好的，老板再看看！”', 22, top + 210, 346, 14, C.dark);
+  button(22, height - 148, 346, 60, `成交 ${money(item.counter)}`, () => acceptCounter(state),
+    item.counter > state.cash ? 'disabled' : 'primary', '', 'check');
+  button(22, height - 70, 346, 46, '算了，不收', () => passCustomer(state), 'outline');
   statusMessage();
 }
 
 function repairPanel() {
   const item = state.item;
-  panelBase('翻新工作台', `给${itemType(item).name}整整容`, `收购 ${money(item.paid)} · 当前品相 ${Math.round(item.condition * 100)}%`);
-  label('选择翻新方式', 20, 481, 13, C.muted, 'bold');
-  const options = repairOptions(item, state);
-  options.forEach((option, index) => {
-    const y = 494 + index * 69;
+  const top = panelBase('翻新工作台', `给${itemType(item).name}整整容`, `收购 ${money(item.paid)} · 当前品相 ${Math.round(item.condition * 100)}%`);
+  repairOptions(item, state).forEach((option, index) => {
+    const y = top + (height < 670 ? 76 : 96) + index * 70;
     const used = item.repairsUsed.includes(option.id) || item.repairsUsed.includes('full');
     const unavailable = used || option.cost > state.cash;
-    box(ctx, 20, y, 350, 60, 8, unavailable ? '#f1f2ef' : '#edf4ef', unavailable ? null : '#d8e8df');
-    ellipse(ctx, 45, y + 30, 15, 15, unavailable ? '#d9ddd7' : index === 2 ? C.coral : C.teal);
-    label(index === 0 ? '✦' : index === 1 ? '⚙' : '★', 45, y + 35, 15, C.white, 'bold', 'center');
-    label(option.name, 70, y + 27, 15, unavailable ? '#a6ada9' : C.dark, 'bold');
-    label(used ? '已完成' : option.detail, 70, y + 46, 11, C.muted);
-    label(money(option.cost), 355, y + 36, 15, unavailable ? '#a6ada9' : C.coral, 'bold', 'right');
-    if (!unavailable && !adPending) buttons.push({ x: 20, y, w: 350, h: 60, action: () => repair(state, option.id) });
+    box(ctx, 22, y, 346, 61, 6, unavailable ? '#eff1eb' : C.white, '#dce6df');
+    ellipse(ctx, 47, y + 30, 17, 17, unavailable ? '#dbe3d9' : index === 2 ? '#ffede5' : C.pale);
+    if (used) icon('check', 47, y + 30, '#92a192', 18);
+    else if (index === 0) { line(ctx, 40, y + 37, 49, y + 23, C.teal, 4); line(ctx, 41, y + 22, 52, y + 26, C.teal, 5); }
+    else if (index === 1) { line(ctx, 41, y + 36, 51, y + 24, C.teal, 4); ellipse(ctx, 51, y + 24, 4, 4, null, C.teal, 2); }
+    else { line(ctx, 41, y + 35, 52, y + 24, C.coral, 3); line(ctx, 40, y + 22, 53, y + 36, C.coral, 3); }
+    label(option.name, 74, y + 26, 15, unavailable ? '#89988b' : C.dark, 'bold');
+    fitLabel(used ? '已完成' : option.detail, 74, y + 46, 203, 11.5, C.muted);
+    fitLabel(money(option.cost), 354, y + 34, 78, 15, unavailable ? '#89988b' : C.coral, 'bold', 'right');
+    buttons.push({ x: 22, y, w: 346, h: 61, title: option.name, action: () => repair(state, option.id), disabled: unavailable || adPending });
   });
-  divider(710);
-  button(20, 725, 350, 75, '摆上货架，出售', () => sell(state), 'coral', '可以直接出售，也可以继续翻新');
+  button(22, height - 94, 346, 65, '摆上货架，出售', () => sell(state), 'coral', '可以直接出售，也可以继续翻新', 'arrow');
   statusMessage();
+}
+
+function receiptRow(title, value, y, emphasize = false, color = C.teal) {
+  label(title, 36, y, emphasize ? 15 : 13, emphasize ? C.dark : C.muted, emphasize ? 'bold' : 'normal');
+  fitLabel(value, 354, y + (emphasize ? 4 : 0), 234, emphasize ? 31 : 16, emphasize ? color : C.dark, 'bold', 'right');
 }
 
 function resultPanel() {
   const result = state.lastResult;
   const rarity = rarityType({ rarity: result.rarity });
-  panelBase('成交记录', result.profit >= 0 ? '卖出去了！' : '这单有点亏', itemType({ id: result.itemId }).name);
-  box(ctx, 20, 478, 350, 58, 8, rarity.id === 'treasure' ? '#f8ead1' : C.pale);
-  label('鉴定结果', 37, 502, 13, C.muted);
-  fitLabel(`${rarity.name}${result.faultStatus ? ` · ${result.faultStatus}` : ''}`, 353, 513, 225, 19, rarity.id === 'treasure' ? '#aa6d28' : C.teal, 'bold', 'right');
-  label('成交售价', 20, 574, 14, C.muted);
-  label(money(result.salePrice), 369, 582, 30, C.dark, 'bold', 'right');
-  divider(598);
-  label(result.profit >= 0 ? '本单利润' : '本单亏损', 20, 638, 15, C.muted);
-  label(`${result.profit < 0 ? '-' : '+'}${money(result.profit)}`, 369, 645, 33,
-    result.profit >= 0 ? C.teal : C.coral, 'bold', 'right');
-  label(`收购 ${money(result.paid)}   ·   翻新 ${money(result.repairSpent)}`, 20, 686, 14, C.muted);
+  const top = panelBase('成交记录', result.profit >= 0 ? '旧物找到了新主人' : '这单有点亏', itemType({ id: result.itemId }).name);
+  const body = top - (height < 670 ? 33 : 0);
+  box(ctx, 22, body + 95, 346, height - body - 198, 3, C.white);
+  label('鉴定结果', 36, body + 121, 12, C.muted);
+  fitLabel(`${rarity.name}${result.faultStatus ? ` · ${result.faultStatus}` : ''}`, 354, body + 121, 232, 15,
+    rarity.id === 'treasure' ? '#ad7620' : C.teal, 'bold', 'right');
+  dashedLine(ctx, 36, body + 139, 354);
+  receiptRow('成交售价', money(result.salePrice), body + 167);
+  receiptRow('收购成本', `-${money(result.paid)}`, body + 195);
+  receiptRow('翻新费用', `-${money(result.repairSpent)}`, body + 223);
+  dashedLine(ctx, 36, body + 239, 354);
+  receiptRow(result.profit >= 0 ? '本单利润' : '本单亏损', `${result.profit < 0 ? '-' : '+'}${money(result.profit)}`,
+    body + 274, true, result.profit >= 0 ? C.teal : C.coral);
   if (platform.hasRewardedAd() && result.profit > 0) {
-    button(20, 698, 350, 32, result.bonusClaimed ? `额外收益已领取 ${money(result.bonus || 0)}` : `视频 · 额外获得 ${money(Math.max(10, Math.round(result.profit * 0.5 / 10) * 10))}`,
-      () => rewarded('profit'), result.bonusClaimed ? 'disabled' : 'outline');
-  } else fitLabel(result.repaid ? `已归还周转金 ${money(result.repaid)}` :
-    `议价经验已增长 · 委托进度 ${state.order.progress}/${state.order.quantity}`, 20, 714, 350, 12, C.teal);
-  button(20, 738, 350, 68, state.served + 1 >= DAILY_CUSTOMERS ? '查看今日账本' : '迎接下一位顾客',
-    () => continueDay(state), 'primary');
+    button(22, height - 144, 346, 46, result.bonusClaimed ? `额外收益已领取 ${money(result.bonus || 0)}` : `视频 · 额外获得 ${money(Math.max(10, Math.round(result.profit * 0.5 / 10) * 10))}`,
+      () => rewarded('profit'), result.bonusClaimed ? 'disabled' : 'outline', '', 'play');
+  } else fitLabel(result.repaid ? `已归还周转金 ${money(result.repaid)}` : `委托进度 ${state.order.progress}/${state.order.quantity} · 议价经验已增长`,
+    195, height - 108, 344, 12, C.teal, 'normal', 'center');
+  button(22, height - 86, 346, 58, state.served + 1 >= DAILY_CUSTOMERS ? '查看今日账本' : '迎接下一位顾客',
+    () => continueDay(state), 'primary', '', 'arrow');
   statusMessage();
 }
 
 function walkedPanel() {
-  panelBase('买卖未成', '顾客带着东西走了', `${itemType(state.item).name} · 今天还有机会`);
-  box(ctx, 20, 500, 350, 125, 8, C.pale);
-  label('收货也要看准时机。', 195, 551, 21, C.dark, 'bold', 'center');
-  label('下一位顾客，说不定带来宝贝。', 195, 585, 14, C.muted, 'normal', 'center');
-  button(20, 741, 350, 66, state.served + 1 >= DAILY_CUSTOMERS ? '查看今日账本' : '迎接下一位顾客',
-    () => continueDay(state), 'primary');
+  const top = panelBase('买卖未成', '顾客带着东西走了', `${itemType(state.item).name} · 今天还有机会`);
+  icon('collection', 195, top + 151, C.teal, 54);
+  label('收货也要看准时机', 195, top + 214, 20, C.dark, 'bold', 'center');
+  label('下一位顾客，说不定带来宝贝。', 195, top + 244, 13, C.muted, 'normal', 'center');
+  button(22, height - 86, 346, 58, state.served + 1 >= DAILY_CUSTOMERS ? '查看今日账本' : '迎接下一位顾客',
+    () => continueDay(state), 'primary', '', 'arrow');
   statusMessage();
 }
 
-function summaryRow(title, value, y, emphasize = false) {
-  label(title, 29, y, emphasize ? 17 : 15, emphasize ? C.dark : C.muted, emphasize ? 'bold' : 'normal');
-  label(value, 357, y, emphasize ? 22 : 16, emphasize ? C.teal : C.dark, 'bold', 'right');
-}
 function summaryPanel() {
   const profit = state.stats.revenue - state.stats.purchases - state.stats.repairs;
-  panelBase('日结账本', `第 ${state.day} 天打烊`, `${DAILY_CUSTOMERS} 位顾客接待完毕`);
-  box(ctx, 20, 477, 350, 172, 8, '#f5f7f1');
-  summaryRow('营业额', money(state.stats.revenue), 509);
-  summaryRow('采购成本', `-${money(state.stats.purchases)}`, 545);
-  summaryRow('维修成本', `-${money(state.stats.repairs)}`, 581);
-  line(ctx, 29, 599, 359, 599, '#d9e3d8', 1);
-  summaryRow('今日利润', `${profit < 0 ? '-' : '+'}${money(profit)}`, 631, true);
+  const top = panelBase('日结账本', `第 ${state.day} 天打烊`, `${DAILY_CUSTOMERS} 位顾客接待完毕`);
+  const body = top - (height < 670 ? 30 : 0);
+  box(ctx, 22, body + 95, 346, 164, 3, C.white);
+  receiptRow('营业额', money(state.stats.revenue), body + 122);
+  receiptRow('采购成本', `-${money(state.stats.purchases)}`, body + 150);
+  receiptRow('维修成本', `-${money(state.stats.repairs)}`, body + 178);
+  dashedLine(ctx, 36, body + 192, 354);
+  receiptRow('今日利润', `${profit < 0 ? '-' : '+'}${money(profit)}`, body + 225, true, profit >= 0 ? C.teal : C.coral);
+  const next = nextShopGoal(state);
+  if (next) button(22, height - 164, 346, 66, next.ready ? `升级${next.name} · ${money(next.cost)}` : `下一站 · ${next.name}`,
+    () => next.ready ? upgradeShop(state) : (ledgerTab = 'growth', true), next.ready ? 'coral' : 'outline',
+    `成交 ${Math.min(next.salesNow, next.sales)}/${next.sales} · 藏品 ${next.kindsNow}/${next.kinds} · 需 ${money(next.cost)}`);
+  else button(22, height - 164, 346, 66, '拾光收藏馆 · 查看委托', () => { ledgerTab = 'orders'; return true; }, 'soft', '继续完成委托、精通技能、收集藏品');
+  if (state.cash < 250) {
+    button(22, height - 82, 164, 54, '借周转金 +¥400', () => takeAdvance(state), 'outline');
+    button(198, height - 82, 170, 54, '开始新一天', () => nextDay(state), 'primary');
+  } else button(22, height - 82, 346, 54, '开始新一天', () => nextDay(state), 'primary', '', 'arrow');
+  statusMessage();
+}
+
+function drawLedger() {
+  buttons = [];
+  ctx.fillStyle = 'rgba(29, 47, 39, .58)'; ctx.fillRect(0, 0, WIDTH, height);
+  box(ctx, 14, 73, 362, height - 93, 8, C.cream);
+  box(ctx, 14, 73, 8, height - 93, 2, C.teal);
+  label('拾光经营手册', 31, 109, 22, C.dark, 'bold');
+  button(319, 82, 47, 47, '关闭', () => { ledgerTab = null; return true; }, 'outline', '', 'close');
+  [['growth', '成长'], ['orders', '委托'], ['collection', '藏品']].forEach(([id, name], index) =>
+    button(29 + index * 113, 140, 106, 46, name, () => { ledgerTab = id; return true; }, ledgerTab === id ? 'primary' : 'soft'));
+  if (ledgerTab === 'growth') growthLedger();
+  else if (ledgerTab === 'orders') ordersLedger();
+  else collectionLedger();
+}
+
+function growthLedger() {
+  if (height < 670) {
+    compactGrowthLedger();
+    return;
+  }
+  const row = Math.min(44, Math.max(32, (height - 540) / 5));
+  SHOP_STAGES.forEach((stage, index) => {
+    const y = 211 + index * row;
+    const reached = index <= state.shopLevel;
+    if (index < SHOP_STAGES.length - 1) line(ctx, 43, y + 9, 43, y + row, C.line, 2);
+    ellipse(ctx, 43, y + 4, 10, 10, reached ? C.teal : '#d4dfd5');
+    label(index + 1, 43, y + 8, 11, reached ? C.white : C.muted, 'bold', 'center');
+    label(stage.name, 64, y + 6, 14, reached ? C.dark : C.muted, 'bold');
+    label(index === state.shopLevel ? '营业中' : reached ? '已达成' : money(stage.cost), 351, y + 6, 12, index === state.shopLevel ? C.teal : C.muted, 'bold', 'right');
+    fitLabel(`${stage.unlock} · ${stage.customer}`, 64, y + 23, 288, 11, C.muted);
+  });
+  const skillsY = 216 + SHOP_STAGES.length * row;
+  dashedLine(ctx, 31, skillsY, 355);
+  label('经营技能', 31, skillsY + 28, 16, C.dark, 'bold');
+  SKILLS.forEach((skill, index) => {
+    const y = skillsY + 48 + index * 46;
+    const level = skillLevel(state, skill.id);
+    label(`${skill.name} Lv.${level}`, 31, y, 13, C.teal, 'bold');
+    fitLabel(skill.effect, 121, y, 193, 11, C.muted);
+    label(level === 5 ? '已精通' : `${state.skills[skill.id] % skill.step}/${skill.step}`, 353, y + 18, 11, C.muted, 'normal', 'right');
+    progressBar(31, y + 12, 260, level === 5 ? 1 : state.skills[skill.id] % skill.step / skill.step);
+  });
   const next = nextShopGoal(state);
   if (next) {
-    button(20, 670, 350, 75, next.ready ? `升级${next.name} · ${money(next.cost)}` : `下一站 · ${next.name}`,
-      () => next.ready ? upgradeShop(state) : (ledgerTab = 'growth', true), next.ready ? 'coral' : 'outline',
-      `成交 ${Math.min(next.salesNow, next.sales)}/${next.sales} · 藏品 ${next.kindsNow}/${next.kinds} · 需 ${money(next.cost)}`);
+    fitLabel(`下一站 ${next.name} · 售价加成 ${Math.round((next.multiplier - 1) * 100)}%`, 31, height - 123, 322, 13, C.dark, 'bold');
+    fitLabel(`成交 ${Math.min(next.salesNow, next.sales)}/${next.sales} · 藏品 ${next.kindsNow}/${next.kinds} · 资金 ${money(next.cost)}`, 31, height - 102, 322, 11.5, C.muted);
+    button(29, height - 83, 332, 49, next.ready ? '升级店铺' : '继续经营，达成升级目标', () => upgradeShop(state),
+      next.ready && state.stage === 'summary' ? 'coral' : 'disabled', state.stage === 'summary' ? '现金、成交与藏品达标即可升级' : '每日打烊后可办理升级');
   } else {
-    box(ctx, 20, 670, 350, 75, 8, C.pale);
-    button(20, 670, 350, 75, '拾光收藏馆 · 查看委托', () => { ledgerTab = 'orders'; return true; }, 'soft', '继续完成委托、精通技能、收集藏品');
+    label('收藏馆已经开张', 31, height - 110, 17, C.teal, 'bold');
+    button(29, height - 83, 332, 49, '查看今日委托', () => { ledgerTab = 'orders'; return true; });
   }
-  if (state.cash < 250) {
-    button(20, 754, 164, 58, '借周转金 +¥400', () => takeAdvance(state), 'outline');
-    button(194, 754, 176, 58, '开始新一天', () => nextDay(state), 'primary');
-  } else button(20, 754, 350, 58, '开始新一天', () => nextDay(state), 'primary');
-  statusMessage();
+}
+
+function compactGrowthLedger() {
+  button(29, 202, 161, 46, '店铺路线', () => { growthSection = 'road'; return true; }, growthSection === 'road' ? 'primary' : 'soft');
+  button(200, 202, 161, 46, '经营技能', () => { growthSection = 'skills'; return true; }, growthSection === 'skills' ? 'primary' : 'soft');
+  if (growthSection === 'road') {
+    SHOP_STAGES.forEach((stage, index) => {
+      const y = 273 + index * 37;
+      const reached = index <= state.shopLevel;
+      ellipse(ctx, 43, y + 3, 9, 9, reached ? C.teal : '#d4dfd5');
+      label(index + 1, 43, y + 7, 10.5, reached ? C.white : C.muted, 'bold', 'center');
+      label(stage.name, 62, y + 5, 13, reached ? C.dark : C.muted, 'bold');
+      label(index === state.shopLevel ? '营业中' : reached ? '已达成' : money(stage.cost), 351, y + 5, 11.5, C.muted, 'bold', 'right');
+      fitLabel(`${stage.unlock} · ${stage.customer}`, 62, y + 22, 289, 11, C.muted);
+    });
+  } else {
+    SKILLS.forEach((skill, index) => {
+      const y = 280 + index * 62;
+      const level = skillLevel(state, skill.id);
+      label(`${skill.name} Lv.${level}`, 31, y, 15, C.teal, 'bold');
+      label(skill.effect, 31, y + 24, 12, C.muted);
+      label(level === 5 ? '已精通' : `${state.skills[skill.id] % skill.step}/${skill.step}`, 353, y + 24, 11, C.muted, 'normal', 'right');
+      progressBar(31, y + 35, 322, level === 5 ? 1 : state.skills[skill.id] % skill.step / skill.step);
+    });
+  }
+  const next = nextShopGoal(state);
+  if (next) {
+    fitLabel(`下一站 ${next.name} · 成交 ${Math.min(next.salesNow, next.sales)}/${next.sales} · 藏品 ${next.kindsNow}/${next.kinds}`,
+      31, height - 112, 322, 12, C.dark, 'bold');
+    button(29, height - 83, 332, 49, next.ready ? '升级店铺' : '继续经营，达成升级目标', () => upgradeShop(state),
+      next.ready && state.stage === 'summary' ? 'coral' : 'disabled', `需 ${money(next.cost)} · 打烊后办理升级`);
+  } else button(29, height - 83, 332, 49, '查看今日委托', () => { ledgerTab = 'orders'; return true; });
+}
+
+function ordersLedger() {
+  const order = state.order;
+  const type = itemType({ id: order.itemId });
+  label(`长期委托 #${order.sequence + 1}`, 31, 217, 17, C.dark, 'bold');
+  label(`${type.name} ×${order.quantity} · 品相至少 ${Math.round(order.condition * 100)}%`, 31, 244, 13, C.teal, 'bold');
+  label('功能正常且品相达标的成交自动交付', 31, 266, 11.5, C.muted);
+  progressBar(31, 279, 322, order.progress / order.quantity);
+  label(`已交付 ${order.progress}/${order.quantity} · 奖励 ${money(order.reward)}`, 31, 307, 12.5, C.dark);
+  button(29, 321, 332, 46, order.claimed ? '接取下一份委托' : order.progress >= order.quantity ? '领取委托奖励' : '等待符合要求的成交',
+    () => order.claimed ? nextOrder(state) : claimOrder(state), order.claimed || order.progress >= order.quantity ? 'primary' : 'disabled');
+  dashedLine(ctx, 31, 386, 353);
+  label('今日经营目标', 31, 414, 17, C.dark, 'bold');
+  const compact = height < 670;
+  const dailyTop = compact ? 395 : 435;
+  if (compact) {
+    ctx.fillStyle = C.cream; ctx.fillRect(29, 374, 332, 62);
+    label('今日经营目标', 31, 386, 16, C.dark, 'bold');
+  }
+  const row = Math.min(82, Math.max(56, (height - dailyTop - 50) / 3));
+  DAILY_GOALS.forEach((goal, index) => {
+    const y = dailyTop + index * row;
+    const claimed = state.daily.claimed.includes(goal.id);
+    label(goal.name, 31, y + 14, 14, C.dark, 'bold');
+    label(`${state.daily[goal.id]}/${goal.target} · 奖励 ${money(goal.reward)}`, 31, y + 37, 11.5, C.muted);
+    progressBar(31, y + 48, 205, state.daily[goal.id] / goal.target);
+    button(257, y + 4, 96, 47, claimed ? '已领取' : '领取', () => claimDaily(state, goal.id),
+      !claimed && state.daily[goal.id] >= goal.target ? 'coral' : 'disabled');
+  });
+  fitLabel('每日目标随新营业日更新；长期委托保留', 195, height - 35, 327, 11, C.muted, 'normal', 'center');
+}
+
+function collectionLedger() {
+  label(`已售种类 ${Object.keys(state.collection).length} / ${ITEMS.length}`, 31, 216, 13, C.teal, 'bold');
+  const pool = unlockedItems(state);
+  const compact = height < 670;
+  const entries = compact ? ITEMS.slice(collectionPage * 5, collectionPage * 5 + 5) : ITEMS;
+  if (compact) {
+    button(242, 198, 49, 46, '上页', () => { collectionPage = 0; return true; }, collectionPage === 0 ? 'disabled' : 'soft');
+    button(306, 198, 49, 46, '下页', () => { collectionPage = 1; return true; }, collectionPage === 1 ? 'disabled' : 'soft');
+  }
+  const row = compact ? 37 : Math.min(39, Math.max(27, (height - 382) / ITEMS.length));
+  entries.forEach((type, index) => {
+    const record = state.collection[type.id];
+    const y = (compact ? 254 : 229) + index * row;
+    if (index % 2 === 0) { ctx.fillStyle = '#edf3ec'; ctx.fillRect(29, y, 332, row); }
+    ctx.save(); ctx.globalAlpha = record ? 1 : 0.40;
+    drawItem(ctx, type.id, 47, y + row / 2 - 1, row / 190); ctx.restore();
+    label(type.name, 67, y + 15, 12.5, record ? C.dark : C.muted, 'bold');
+    fitLabel(record ? `已售 ${record.sales} 件` : pool.some((entry) => entry.id === type.id) ? '等待首次成交' : '升级店铺后解锁',
+      67, y + 28, 149, 10.5, C.muted);
+    fitLabel(record ? `${record.bestProfit < 0 ? '-' : '+'}${money(record.bestProfit)}` : '等待发现',
+      351, y + row / 2 + 4, 125, 12, record && record.bestProfit >= 0 ? C.teal : C.muted, 'bold', 'right');
+  });
+  const rewardsY = height - 148;
+  COLLECTION_REWARDS.forEach((milestone, index) => {
+    const claimed = state.collectionClaimed.includes(milestone.kinds);
+    const ready = Object.keys(state.collection).length >= milestone.kinds;
+    button(29 + (index % 2) * 171, rewardsY + Math.floor(index / 2) * 61, 161, 49,
+      `${milestone.kinds}种 · ${milestone.name}`, () => claimCollection(state, milestone.kinds),
+      !claimed && ready ? 'coral' : 'disabled', claimed ? '已领取' : `奖励 ${money(milestone.reward)}`);
+  });
 }
 
 function frame(timestamp) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = C.dark;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offsetX, dpr * offsetY);
+  ctx.fillStyle = C.cream; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  // Existing 390-unit artwork is mapped through the 750-unit design canvas.
+  const designScale = scale / AUTHOR_TO_DESIGN;
+  ctx.setTransform(dpr * designScale, 0, 0, dpr * designScale, dpr * offsetX, dpr * offsetY);
+  ctx.scale(AUTHOR_TO_DESIGN, AUTHOR_TO_DESIGN);
   buttons = [];
-  ctx.fillStyle = C.cream; ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  drawHeader();
-  drawShopScene(ctx, state, timestamp || 0);
-  drawTarget();
+  ctx.fillStyle = C.cream; ctx.fillRect(0, 0, WIDTH, height);
+  drawShopScene(ctx, state, timestamp || 0, { top: 116, bottom: sceneBottom(), image: sceneAsset });
+  drawHeader(); drawTarget();
   if (state.stage === 'customer') customerPanel();
   else if (state.stage === 'counter') counterPanel();
   else if (state.stage === 'repair') repairPanel();
@@ -364,18 +458,36 @@ function frame(timestamp) {
   else if (state.stage === 'walked') walkedPanel();
   else summaryPanel();
   if (ledgerTab) drawLedger();
+  if (touchFeedback) {
+    const age = (timestamp || 0) - touchFeedback.at;
+    if (age >= 0 && age < 180) {
+      ctx.save(); ctx.globalAlpha = (1 - age / 180) * 0.28;
+      ellipse(ctx, touchFeedback.x, touchFeedback.y, 9 + age / 10, 9 + age / 10, null, C.gold, 2);
+      ctx.restore();
+    } else if (age >= 180) touchFeedback = null;
+  }
   platform.requestFrame(frame);
 }
 
 platform.onTap((point) => {
   const x = (point.x - offsetX) / scale;
   const y = (point.y - offsetY) / scale;
-  const hit = buttons.find((entry) => x >= entry.x && x <= entry.x + entry.w && y >= entry.y && y <= entry.y + entry.h);
+  const hit = buttons.find((entry) => !entry.disabled && x >= entry.x && x <= entry.x + entry.w && y >= entry.y && y <= entry.y + entry.h);
   if (hit) {
+    touchFeedback = { x, y, at: typeof performance !== 'undefined' ? performance.now() : Date.now() };
     if (hit.action()) platform.vibrate();
     platform.save(SAVE_KEY, JSON.stringify(state));
   }
 });
+
+if (typeof window !== 'undefined') {
+  Object.defineProperty(window, '__secondhandShopUI', { value: Object.freeze({
+    snapshot: () => ({ screen: ledgerTab || state.stage, state: JSON.parse(JSON.stringify(state)),
+      design: { width: DESIGN_WIDTH, height: DESIGN_HEIGHT, actualHeight: height * AUTHOR_TO_DESIGN },
+      sceneAssetStatus, canvas: { width: canvas.width, height: canvas.height },
+      buttons: buttons.map(({ x, y, w, h, title, disabled }) => ({ title, disabled,
+        x: offsetX + x * scale, y: offsetY + y * scale, w: w * scale, h: h * scale })) })
+  }), configurable: true });
+}
 platform.onResize(resize);
-resize();
-platform.requestFrame(frame);
+loadSceneAsset(); resize(); platform.requestFrame(frame);

@@ -21,5 +21,7 @@ for (const name of ['game.js', 'game.json', 'project.config.json']) {
 }
 const icon = path.join(root, 'assets', 'icon.png');
 if (fs.existsSync(icon)) fs.copyFileSync(icon, path.join(release, 'icon.png'));
+const uiAssets = path.join(root, 'assets', 'ui');
+if (fs.existsSync(uiAssets)) fs.cpSync(uiAssets, path.join(release, 'assets', 'ui'), { recursive: true });
 console.log(`Built game.js (${Math.round(Buffer.byteLength(output) / 1024)} KB)`);
 console.log(`Douyin import folder: ${release}`);
