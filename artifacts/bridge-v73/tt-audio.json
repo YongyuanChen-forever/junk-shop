@@ -1,0 +1,194 @@
+{
+  "type": "douyin-v73-native-audio",
+  "inputs": [
+    {
+      "file": "preview/bridge/tt/audio.cjs",
+      "sha256": "d45079a02c80f146ad584d53193d85de6fbfe6d4b7118c1ad3c3aa7873a5008a"
+    },
+    {
+      "file": "preview/spring/tt/audio.js",
+      "sha256": "877478baba02784c96d6e7f3e36c934910264f3661d746410bde8f2ccff04abc"
+    },
+    {
+      "file": "preview/week/sound.js",
+      "sha256": "0765bdf2b3eb683c6cbdae294443235be9dc6d207a27c32f29e6e5e0d02cc6a6"
+    },
+    {
+      "file": "preview/town/music/morning.mp3",
+      "sha256": "e52dae5b66b0e087c7d0d4090eddef7c204efa40adc8917dd7e581aec0593f2a"
+    },
+    {
+      "file": "preview/town/music/bustle.mp3",
+      "sha256": "fd0d006f291b6db7e3d25e8e02c5fad3f151909e74789c6c02d9286f554d7885"
+    },
+    {
+      "file": "preview/week/music/night.mp3",
+      "sha256": "fd6ed9d75cc4a9c1a4d2e7591653a143b16f12e1d2c67751ef76b0641e307aa3"
+    }
+  ],
+  "output": [
+    {
+      "file": "sfx/morning.mp3",
+      "bytes": 240477,
+      "sha256": "5a7d93fd027d08e1dfddaba79e6566860a6b033a95748fa1439d55d1bff95314",
+      "rate": 24000,
+      "channels": 1,
+      "frames": 1152000,
+      "peak": 19370
+    },
+    {
+      "file": "sfx/bustle.mp3",
+      "bytes": 192429,
+      "sha256": "28360191425dd5163c38eddc8bdebacccdbf7d5055e17b5b89d174129b5143e4",
+      "rate": 24000,
+      "channels": 1,
+      "frames": 1152000,
+      "peak": 9562
+    },
+    {
+      "file": "sfx/night.mp3",
+      "bytes": 240477,
+      "sha256": "36d0160128f03774fef9532d3225c967744b77348177c614f784435ab498255e",
+      "rate": 24000,
+      "channels": 1,
+      "frames": 1152000,
+      "peak": 21198
+    },
+    {
+      "file": "sfx/cue-buy.mp3",
+      "bytes": 2097,
+      "sha256": "2cbf29cb4c8e094b07b12ef626a0a0d47440555f2b54465bf239ff274cbc5ee7",
+      "rate": 16000,
+      "channels": 1,
+      "frames": 6320,
+      "peak": 4977
+    },
+    {
+      "file": "sfx/cue-fix.mp3",
+      "bytes": 2385,
+      "sha256": "cba06c91b5c8a1aff4d9bd34cc8ac0a6861317d1a0f79d3558b64afd49714f06",
+      "rate": 16000,
+      "channels": 1,
+      "frames": 7360,
+      "peak": 5220
+    },
+    {
+      "file": "sfx/cue-sell.mp3",
+      "bytes": 2673,
+      "sha256": "34d01955b909e712a5670f170eb8bc00074c6a1f1647a611c01d64f595dc8926",
+      "rate": 16000,
+      "channels": 1,
+      "frames": 8400,
+      "peak": 5463
+    },
+    {
+      "file": "sfx/cue-wrong.mp3",
+      "bytes": 2097,
+      "sha256": "e36990034d32867d5fc9fc72e78ac881d4dfc602ffc06e5ebc0972b3e63bf1f1",
+      "rate": 16000,
+      "channels": 1,
+      "frames": 6320,
+      "peak": 4966
+    },
+    {
+      "file": "sfx/cue-wipe.mp3",
+      "bytes": 2673,
+      "sha256": "2c1e81849fffb6200ff5850a6d434717a42c771f5c90951371af9a7f53aadba8",
+      "rate": 16000,
+      "channels": 1,
+      "frames": 8400,
+      "peak": 5321
+    },
+    {
+      "file": "sfx/cue-next.mp3",
+      "bytes": 2385,
+      "sha256": "469f0d40e735d3383ad599bac07cab10a89f9927f0dd320d4b30de3fca1c4002",
+      "rate": 16000,
+      "channels": 1,
+      "frames": 7360,
+      "peak": 5266
+    },
+    {
+      "file": "sfx/cue-celebrate.mp3",
+      "bytes": 3249,
+      "sha256": "6c60a8cfdb2c7eb051352ec58d1376f1e60a8afe27f448a090e44e06f1af5c55",
+      "rate": 16000,
+      "channels": 1,
+      "frames": 10480,
+      "peak": 5418
+    },
+    {
+      "file": "sfx/cue-tap.mp3",
+      "bytes": 1953,
+      "sha256": "06120355d8dfba1b8a08eed7c2557ec6c75c058132d0f36a324975cc719bbbc8",
+      "rate": 16000,
+      "channels": 1,
+      "frames": 5280,
+      "peak": 4515
+    },
+    {
+      "file": "sfx/cue-hammer.mp3",
+      "bytes": 2385,
+      "sha256": "28f296678bd754ddf17c9d8e2b985877673a24f495082fe5b17594bbff08f96d",
+      "rate": 16000,
+      "channels": 1,
+      "frames": 7360,
+      "peak": 5419
+    },
+    {
+      "file": "sfx/cue-store.mp3",
+      "bytes": 2673,
+      "sha256": "9bf924eb355b179f1a84837cfa9cc2b614e4e2f824a66ece4c658915b36743bb",
+      "rate": 16000,
+      "channels": 1,
+      "frames": 8400,
+      "peak": 5266
+    },
+    {
+      "file": "sfx/cue-light0.mp3",
+      "bytes": 2097,
+      "sha256": "480424c4733c6ca2712ed0a5dffd9391479637dd737ce795371937ff6d56d346",
+      "rate": 16000,
+      "channels": 1,
+      "frames": 6320,
+      "peak": 5036
+    },
+    {
+      "file": "sfx/cue-light1.mp3",
+      "bytes": 2097,
+      "sha256": "aadd2b519a7a4c6be03e12d95817573c1914ade8b94ee79db7bcd14fffc29299",
+      "rate": 16000,
+      "channels": 1,
+      "frames": 6320,
+      "peak": 5113
+    },
+    {
+      "file": "sfx/cue-light2.mp3",
+      "bytes": 2097,
+      "sha256": "69362a1432b2dacc483cd3b7255158f85ae2f87bba94a4820789956a7d95fc4c",
+      "rate": 16000,
+      "channels": 1,
+      "frames": 6320,
+      "peak": 5255
+    },
+    {
+      "file": "sfx/cue-light3.mp3",
+      "bytes": 2097,
+      "sha256": "f2b98a899265b25304faf7c5ac3683f05111117825219312fced398cbc9eb8f6",
+      "rate": 16000,
+      "channels": 1,
+      "frames": 6320,
+      "peak": 5028
+    },
+    {
+      "file": "sfx/cue-light4.mp3",
+      "bytes": 2097,
+      "sha256": "86b7d1c5cf01fd2716c73ac2b711cc33d6ab5f76d4bb30a450a4092d9bbb19e3",
+      "rate": 16000,
+      "channels": 1,
+      "frames": 6320,
+      "peak": 5297
+    }
+  ],
+  "totalBytes": 708438
+}

@@ -1,0 +1,10 @@
+{
+  "description": "我的破烂小店 · 点店入内 V9.0",
+  "appid": "tt8d33fb8e134b849102",
+  "projectname": "我的破烂小店",
+  "compileType": "game",
+  "setting": {
+    "es6": false,
+    "minified": false
+  }
+}
