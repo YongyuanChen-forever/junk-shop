@@ -568,7 +568,7 @@
     talk(162,by,214,105,guestName(w));
     const thanks={bun:'好香！带回茶馆吃。',youtiao:'酥脆，正合我意！',soy:'这豆浆磨得真细！',egg:'两面金黄，刚刚好！',tea:'好茶！我去喊街坊。',teapot:'老壶又亮了！'};
     const bill=paid&&fx.row;
-    const extras=bill&&[bill.shipBonus&&'船单 +'+bill.shipBonus,
+    const extras=bill&&[bill.shipBonus&&(s.continuous?'含船单加价 +':'船单 +')+bill.shipBonus,
       bill.gearBonus&&'设备 +'+(bill.gearBonus+(bill.featureBonus||0)),
       bill.giftBonus&&'招牌照 +'+bill.giftBonus].filter(Boolean).join(' · ');
     text(paid?(extras||thanks[w.art]||'收到了，下回还来！'):ready?'我来接啦！':request,269,by+52,16,ink,192);
@@ -576,7 +576,7 @@
     const a=matBounds[w.art]?sprites.hall:sprites.lane;
     ctx.drawImage(a,0,a.height*.66,a.width,a.height*.33,0,lip,W,H-lip);
     rounded(0,lip,W,9,0,grad(lip,9,'#ffd488','#8a491f'));
-    hud('第'+s.day+'天 · '+shop.name);
+    hud(s.continuous?shop.name+(shop.owned?' · 自营':' · 代工'):'第'+s.day+'天 · '+shop.name);
     if(!ready||paid)button(paid?'serveBack':'back',10,62,99,54,paid?'回小镇':'换个活','beige',-1,16);
   }
   const breakfastPrep={

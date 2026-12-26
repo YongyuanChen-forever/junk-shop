@@ -77,6 +77,7 @@ const RiverBusiness = ((empire) => {
   function canWork(s, id) {
     if (!ready(s) || !businessSites.includes(id)) return false;
     if (s.business.levels[id] || empire.street.includes(id)) return true;
+    if (s.continuous) return false; // Other workshops open through purchase, independent of the calendar.
     if (id === 'shop') return s.day >= 15;
     if (!fields.includes(id)) return false;
     const unlock = 29 + fields.indexOf(id);
@@ -96,7 +97,7 @@ const RiverBusiness = ((empire) => {
       const match = sign && (sign === 'grocery') === (work.art === 'grocery');
       const bonus = Math.round(index * 10 / (a.jobs.length - 1));
       return { ...work, site: id, learned: b.learned.includes(work.id),
-        earn: earn + bonus + (match ? 20 : 0), auto: auto + Math.round(bonus / 2) };
+        earn: earn + bonus + (match ? 20 : 0), auto: s.continuous ? 0 : auto + Math.round(bonus / 2) };
     });
   }
   function business(s, id) {
@@ -179,9 +180,10 @@ const RiverBusiness = ((empire) => {
   }
   const staffed = s => businessSites.filter(site => s.business.staff[site]);
   const eastIncome = s => staffed(s).reduce((total, id) => total + business(s, id).auto, 0);
-  const canDelegate = s => s.empire.day === 36 && !s.done && s.stage === 'map' && eastIncome(s) > 0;
+  const canNext = s => !s.continuous && empire.canNext(s);
+  const canDelegate = s => !s.continuous && s.empire.day === 36 && !s.done && s.stage === 'map' && eastIncome(s) > 0;
   function advance(s) {
-    if (!empire.canNext(s)) return s;
+    if (!canNext(s)) return s;
     // Let the previous campaign close its day, with its free shops and automatic hires disabled.
     const levels = { bun: 0, flower: 0, noodle: 0 };
     let next = empire.step({ ...s, empire: { ...s.empire, levels } }, 'next');
@@ -220,7 +222,7 @@ const RiverBusiness = ((empire) => {
   const canVisit = (s, id) => ready(s) ? s.stage === 'map' && empire.street.includes(id) && canWork(s, id) : empire.canVisit(s, id);
   const canEast = (s, id) => s.stage === 'map' && canWork(s, id);
   const eastShop = (s, id) => resources[id] ? business(s, id) : null;
-  return { ...empire, catalog, fresh, step, replay, canVisit, canEast, eastShop, eastIncome, canDelegate,
+  return { ...empire, catalog, fresh, step, replay, canVisit, canEast, eastShop, eastIncome, canNext, canDelegate,
     businessSites, business, craft, canBrowse, canWork };
 })(typeof module !== 'undefined' ? require('./empire') : RiverEmpire);
 if (typeof module !== 'undefined') module.exports = RiverBusiness;

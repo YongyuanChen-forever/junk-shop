@@ -171,10 +171,10 @@
     workArt(p.id,275,y+110,86);ctx.restore();
     const source=p.source==='staff'?'当班店员直供':p.source==='stock'?'用一份库存':'集市代购';
     text(source+'  ·  '+(p.cost?'花 '+p.cost:'省 '+p.price)+' 币',195,y+201,20,rust,300);
-    const label=p.source==='stock'?'开工时用掉，普通接单也会用到':p.source==='staff'?'每天可直供一份，开工才用掉':
+    const label=p.source==='stock'?'开工时用掉，普通接单也会用到':p.source==='staff'?(s.continuous?'开工时才用掉这份直供':'每天可直供一份，开工才用掉'):
       a.open?'去'+a.name+'做一单，就有一份现货':a.eligible?'接手后自己备货，能省料钱':a.requiredTitle+'可接手 · 现在可先从集市买';
     text(label,195,y+239,16,green,314);
-    text('派店员'+a.jobs[0].name+'，每天能直供 1 份',195,y+265,15,'#79542e',310);
+    text(s.continuous?p.staffRemaining?'还需自营交货 '+p.staffRemaining+' 单可再供货':'安排'+a.jobs[0].name+' · 每 '+game.d10Config.supplyInterval+' 笔自营单可供 1 份':'派店员'+a.jobs[0].name+'，每天能直供 1 份',195,y+265,15,'#79542e',310);
     if(p.cost&&(a.open||a.eligible)){
       button('shipClose',38,y+297,111,54,'返回','beige',-1,17);
       button('shipSupplier',159,y+297,193,54,a.open?'去'+a.jobs[0].name:'看'+a.name+'合约','gold',-1,18);

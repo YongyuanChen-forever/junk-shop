@@ -3,7 +3,23 @@
 (() => {
   const game=RiverGuild, canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');
   const files=TownFiles, sprites={}, music=createRiverMusic(files);
-  const W=390, key='hejie-guild-v78', gold='#f5cc84', paper='#fff5d9', ink='#283d33', green='#14473e';
+  // Development switch. D owns a separate event log. Never replay a campaign as D.
+  const D_MODE=true;
+  const continuousSlot='hejie-continuous-v100';
+  const separateWeb=D_MODE&&location.hash==='#continuous';
+  // Copy the exact campaign strings once. A failed copy cannot redirect
+  // writes to a previous slot or turn an unreadable save into a new game.
+  function backupCampaign(){
+    for(const slot of [key,'hejie-ranks-v77','hejie-business-v76']){
+      const raw=localStorage.getItem(slot),target=slot+'-before-d10';
+      if(raw!==null&&localStorage.getItem(target)===null){
+        localStorage.setItem(target,raw);
+        if(localStorage.getItem(target)!==raw)throw Error('Backup failed');
+      }
+    }
+  }
+  let key='hejie-guild-v78';
+  const W=390, gold='#f5cc84', paper='#fff5d9', ink='#283d33', green='#14473e';
   const quiet=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const clamp=(n,a=0,b=1)=>Math.max(a,Math.min(b,n)), ease=p=>p*p*(3-2*p), tau=Math.PI*2;
   const makeSeed=()=>Math.floor(Math.random()*4294967296)>>>0;
@@ -16,15 +32,24 @@
   const soundLevel=()=>Math.min(4,s.opened.length+s.owned.length+(s.stage==='auction'?1:0));
   function save(){
     if(locked)return;
-    try{localStorage.setItem(key,JSON.stringify({v:78,seed:s.seed,events,times,legacyCount,muted}));diskError=false;}
+    try{localStorage.setItem(key,JSON.stringify({v:s.continuous?100:78,seed:s.seed,events,times,legacyCount,muted}));diskError=false;}
     catch(_){diskError=true;}
   }
-  // One continuous campaign and a single save slot.
   try{
-    const own=localStorage.getItem(key);
-    const prior=own===null?localStorage.getItem('hejie-ranks-v77'):null;
-    const previous=own===null&&prior===null?localStorage.getItem('hejie-business-v76'):null;
-    if(own!==null||prior!==null||previous!==null){
+    if(D_MODE){try{backupCampaign();}catch(_){locked=true;}}
+    const active=D_MODE?localStorage.getItem(continuousSlot):null;
+    const own=active===null?localStorage.getItem(key):null;
+    const prior=active===null&&own===null?localStorage.getItem('hejie-ranks-v77'):null;
+    const previous=active===null&&own===null&&prior===null?localStorage.getItem('hejie-business-v76'):null;
+    const hasCampaign=own!==null||prior!==null||previous!==null;
+    if(D_MODE&&(!hasCampaign||separateWeb)){
+      key=continuousSlot;
+      s=game.freshD(s.seed);
+      if(active!==null){
+        const data=JSON.parse(active);
+        s=game.replayD(data);events=data.events;times=data.times;muted=data.muted;
+      }
+    }else if(hasCampaign){
       const data=own!==null?JSON.parse(own):prior!==null?game.fromV77(JSON.parse(prior),Date.now()):game.fromV76(JSON.parse(previous),Date.now());
       s=game.replay(data);events=data.events;times=data.times;legacyCount=data.legacyCount;muted=data.muted===true;
       if(own===null)save();
@@ -733,7 +758,7 @@
       if(game.eastIncome(s)){
         sign(289,y+64,113,34,'每晚 +'+game.eastIncome(s)+' ›',15);
         target('earnings',230,y+39,118,50);
-      }else text('第 '+s.day+' 天',285,y+65,15,ink,115);
+      }else text(s.continuous?game.rank(s).title:'第 '+s.day+' 天',285,y+65,15,ink,115);
       line([[39,y+89],[351,y+89]],'#cda865',1.3);
       if(!s.log.length)text('卖出第一件，看看赚了多少',195,y+169,17);
       s.log.slice(-3).reverse().forEach((r,i)=>{
@@ -757,16 +782,20 @@
         text(r.hammer?'落槌 '+r.hammer:r.paid+' → '+r.got,231,cy,15,ink,91);
         text((r.profit>=0?'+':'')+r.profit,342,cy,19,r.profit>=0?green:'#a9351f',59,'right');
       });
-      if(s.day>7){
+      if(s.continuous){
+        const income=game.guild(s,Date.now());
+        text('自营交货 '+s.guild.d10.deliveries+' 单 · 开张 '+s.milestones.ownSites.length+' 家',195,y+255,16,green,304);
+        text('全镇每分 +'+income.rate+'  ·  待收 '+income.amount+' / '+income.cap,195,y+309,16,rust,304);
+      }else if(s.day>7){
         const second=s.bridge?.balance!=null;
         button('photo',second?34:100,y+237,second?154:190,43,'河灯会合影','jade',-1,16);
         if(second)button('memory',201,y+237,154,43,'桥头放映夜','jade',-1,16);
       }else text('第'+s.day+'天 · 今日现金变化 '+signed(game.net(s)),195,y+259,15,'#835632');
-      if(s.empire.ending){
+      if(!s.continuous&&s.empire.ending){
         button('voyagePhoto',34,y+294,154,47,'渡船首航','light',-1,16);
         button('marketPhoto',201,y+294,154,47,'小镇留影','light',-1,16);
-      }else if(s.wharf?.ending)button('voyagePhoto',39,y+294,312,47,'渡船首航 · '+s.wharf.ending,'light',-1,17);
-      else{
+      }else if(!s.continuous&&s.wharf?.ending)button('voyagePhoto',39,y+294,312,47,'渡船首航 · '+s.wharf.ending,'light',-1,17);
+      else if(!s.continuous){
         const part=Math.min(3,Math.ceil(s.day/7));
         const count=Math.min(21,s.day-(s.done?0:1));
         for(let i=0;i<21;i++){
@@ -816,6 +845,7 @@
     else if(modal==='watchView')watchView();
     else if(modal==='wishBook')wishSheet();
     else if(modal==='road')roadPage();
+    else if(modal==='dLedger')dLedger();
     else if(modal)settings();
     if(s.stage!=='map'&&!modal)morningFlight();
     if(!modal&&pressed?.drag&&pressed.id==='hangGift'){
@@ -855,7 +885,8 @@
     movePending=false;
     cancelAnimationFrame(raf);render();
     const live=(s.stage==='map'||s.stage==='crafts'&&s.business.site==='bun'&&!s.business.staff.bun)&&s.milestones.ownSites.length>0;
-    const loop=(!quiet||live)&&(!modal||modal==='watchView'&&!quiet||modal==='convoy'||modal==='freight'||modal==='equipment'||chamberOpen()||modal==='facade'||modal==='fleet'||modal==='guild'||modal==='routes'||modal==='photo'||modal==='memory'||modal==='voyagePhoto'||modal==='marketPhoto')&&(age()<1450||
+    const moneyView=s.continuous&&['road','dLedger','contract','book','watchView','routes','guild'].includes(modal);
+    const loop=moneyView||(!quiet||live)&&(!modal||modal==='watchView'&&!quiet||modal==='convoy'||modal==='freight'||modal==='equipment'||chamberOpen()||modal==='facade'||modal==='fleet'||modal==='guild'||modal==='routes'||modal==='photo'||modal==='memory'||modal==='voyagePhoto'||modal==='marketPhoto')&&(age()<1450||
       (['buy','choose','sort','teaRoom','pot','job','shelf','project','install',
         'clean','sell','map','voyage','eastStory','crafts','making','customer','auction','festival','rostrum','summary'].includes(s.stage))||
       !!bridgeScenes[s.stage]||s.stage==='relic'||modal==='photo'||modal==='memory'||modal==='voyagePhoto'||modal==='marketPhoto');
@@ -911,7 +942,7 @@
     else if(id==='resume')modal='';
     else if(id==='reset')modal='reset';
     else if(id==='restart'){
-      service=saving=null;s=game.fresh(makeSeed());fx=null;events=[];times=[];legacyCount=0;resetGuild();resetChamber();resetEquipment();resetFreight();resetConvoy();resetLife();cleaned=0;inspection=false;litAt=-Infinity;tryAt=spareAt=-10000;locked=false;modal='';invalid=null;resetMap();guideStarted=now();
+      service=saving=null;s=key===continuousSlot?game.freshD(makeSeed()):game.fresh(makeSeed());fx=null;events=[];times=[];legacyCount=0;resetGuild();resetChamber();resetEquipment();resetFreight();resetConvoy();resetLife();cleaned=0;inspection=false;litAt=-Infinity;tryAt=spareAt=-10000;locked=false;modal='';invalid=null;resetMap();guideStarted=now();
       resetBridgeView();mixScene();save();
     }else{
       const atMs=Date.now(),u=game.step(s,id,atMs);
@@ -928,7 +959,7 @@
       s=u;events.push(id);times.push(atMs);fx={id,time:at,row};
       guideStarted=at;
       followTrade(before,id);
-      if(id==='hireBun'&&row&&!appointment()&&!game.guild(s).order){
+      if(id==='hireBun'&&row&&(s.continuous||!appointment()&&!game.guild(s).order)){
         const map=game.step(s,'back',atMs);
         fx.shift={before:bunRate(before),after:bunRate(s),to:hireDestination(map)};
       }
@@ -969,7 +1000,7 @@
     const pos=local(e),b=hit(pos)||(panAllowed(pos)?{id:'ground'}:null);
     if(!b||!modal&&service?.w&&age()<650&&b.id!=='book'&&b.id!=='music'||(now()<guard&&(b.id!=='serveBack'||service?.w)&&!(s.stage==='festival'&&b.id.startsWith('light'))))return;
     if(b.id!=='music')music.start();
-    pressed={id:b.id,from:pos,pid:e.pointerId,x:pos[0],y:pos[1],drag:false};
+    pressed={id:b.id,goal:dTouchKey(b.id),from:pos,pid:e.pointerId,x:pos[0],y:pos[1],drag:false};
     canvas.setPointerCapture(e.pointerId);nextFrame();
   });
   canvas.addEventListener('pointermove',e=>{
@@ -1015,6 +1046,7 @@
       if(Math.hypot(p.x-p.from[0],p.y-p.from[1])>6)p.drag=true;
     }
     pressed=null;
+    if(p.goal!==dTouchKey(p.id)){nextFrame();return;}
     if(modal==='watchView'&&p.id==='watchInspect'&&p.drag&&p.from[1]-p.y>26){act(p.id);return;}
     if(modal==='guild'&&p.drag&&/^person[0-5]$/.test(p.id)){
       if(to==='guildDrop'){

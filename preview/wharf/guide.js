@@ -3,7 +3,7 @@
     const box=hits.filter(b=>b.id===id)[idx];
     if(box)return [box.x+box.w*.5+dx,box.y+box.h*.5+dy];
   }
-  function qGuide(){return !!appointment()||s.day<=7&&game.canNext(s);}
+  function qGuide(){return s.continuous?game.rank(s).level<4:!!appointment()||s.day<=7&&game.canNext(s);}
   function taskAim(){
     const a=id=>aim(id),many=ids=>({choices:ids.map(a).filter(Boolean)});
     const move=(from,to)=>({from,to}),tap=to=>({to});
@@ -20,6 +20,7 @@
     }
     if(st==='map'){
       if(flight||pinching)return null;
+      if(s.continuous&&expanded()&&!manual&&qGuide()&&a('roadBook'))return tap(guideTarget('roadBook'));
       if(!expanded()){
         const choices=['camera','robot'].map(guideTarget).filter(Boolean);
         return choices.length===1?tap(choices[0]):{choices};

@@ -3,7 +3,7 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const project=path.resolve(__dirname,'../../..');
 const out=path.join(project,'douyin-v73'); // Keep the existing IDE project path.
-const reports=path.join(project,'artifacts/step1');
+const reports=path.join(project,'artifacts/v101');
 fs.mkdirSync(reports,{recursive:true});
 
 const hash=data=>crypto.createHash('sha256').update(data).digest('hex');
@@ -97,6 +97,7 @@ const initServices='const services=createShopServices(tt,SHOP_CONFIG);';
 const modules=['../../town/rules.js','../../week/week.js','../../bridge/bridge.js','../wharf.js','../empire.js','../business.js','../ranks.js','../guild.js'].map(rules).join('\n').replace('...bids.flat()','...[].concat(...bids)');
 const audio=read('../../spring/tt/audio.js');
 let ui=read('../play.js')
+  .replace("D_MODE&&location.hash==='#continuous'","false")
   .replace('  // SPRING_PAINTER',()=>read('../../spring/painter.js'))
   .replace('  // SPRING_AMBIENCE',()=>read('../../spring/ambience.js'))
   .replace('  // BRIDGE_SCENES',()=>read('../scenes.js'))
@@ -104,7 +105,7 @@ let ui=read('../play.js')
   .replace('  // WHARF_SCENES',()=>read('../voyage.js'))
   .replace('  // MARKET_SCENES',()=>read('../market-scenes.js'))
   .replace('  // DISTRICTS',()=>read('../world.js'))
-  .replace('  // GROWTH_UI',()=>['walkers','fleet','cart','daylight','opening','wish-art','wishes','road','bloom','handover','staffing','service','watch','living','growth','themes','floor','shop-ui','dispatch','freight-ui','convoy-ui','league-ui'].map(f=>read('../'+f+'.js')).join('\n'))
+  .replace('  // GROWTH_UI',()=>['walkers','fleet','cart','daylight','opening','wish-art','wishes','road','bloom','handover','staffing','d10','service','watch','living','growth','themes','floor','shop-ui','dispatch','freight-ui','convoy-ui','league-ui'].map(f=>read('../'+f+'.js')).join('\n'))
   .replace('  // GUILD_UI',()=>read('../guild-ui.js')+'\n'+read('../route-ui.js'))
   .replace('  // RANKS_UI',()=>read('../rank-ui.js'))
   .replace('  // COUNTERS',()=>read('../counters.js'))
@@ -161,25 +162,22 @@ for(const hook of ['perksHome();','perksBook(y);','if(perksAction(id))','service
   if(!ui.includes(hook))throw Error('Missing platform hook: '+hook);
 }
 if(!runtime.includes('services.bind(')||runtime.includes('tt.onShow('))throw Error('Unexpected listener');
-const source=["(function(tt){","'use strict';",...shopFiles,initServices,'const ART='+JSON.stringify(art)+';',runtime,modules,render(model),
-  audio,render(ui),'})(tt);',''].join('\n')
-  .split('\n').map(line=>line.trimStart()).join('\n')
-  // This bundle contains no template strings. Omit only standalone developer notes.
-  .replace(/^\/\/(?![!@]|.*(?:copyright|licen[cs]e|©|授权))[^\n]*/gim,'');
-// This bundle uses plain JS. Keep regex/comment lines and literal contents intact.
-// Join lines after a terminator, opening brace or comma, never across a comment.
-if(source.includes('\x60')||/\\\r?\n/.test(source))throw Error('Review multiline literals before removing comments');
-const compact=source.split('\n').filter(l=>l.length).map(l=>l.includes('/')?l:
-  l.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'| *([,;:{}()=<>\[\]*%]|&&|\|\|) *| ([?+-]) /g,(t,p,b)=>p||b||t))
-  .map(l=>l+(!l.includes('/')&&/[;{,]$/.test(l)?'':'\n')).join('');
-// Only abbreviate private functions that are used exclusively as bare calls.
-const code = require('./private-calls.cjs')(compact);
-read('private-calls.cjs');
+// Scope-aware identifier shortening keeps both rule engines in one local package.
+const binary=process.env.ESBUILD_BINARY_PATH||'esbuild';
+const compress=text=>require('node:child_process').execFileSync(binary,[
+  '--minify-syntax','--minify-identifiers','--minify-whitespace','--charset=utf8','--target=esnext','--legal-comments=inline'
+],{input:text,encoding:'utf8',windowsHide:true,maxBuffer:2e6});
+// Keep UI top-level bindings stable for the local Canvas inspector, then
+// restore its original private closure. Native service calls stay unmodified.
+const body=render(ui).trim().match(/^'use strict';\s*\(\(\) => \{([\s\S]*)\}\)\(\);$/);
+if(!body)throw Error('Unexpected UI closure');
+const code=["(function(tt){","'use strict';",...shopFiles,initServices,'const ART='+JSON.stringify(art)+';',runtime,
+  compress(modules),compress(render(model)),compress(audio),'(()=>{',compress(body[1]),'})();','})(tt);',''].join('\n');
 if((code.match(/function inspectWeek\(\)\{/g)||[]).length!==1)
   throw Error('Missing private Week inspection hook');
 if(!/\bkey\s*=\s*['"]hejie-guild-v78['"]/.test(ui)||/\b(trialKey|importable|trial)\b/.test(ui)||
-   !/\bv\s*:\s*78\b/.test(ui)||!ui.includes('legacyCount')||!ui.includes('hejie-ranks-v77')||!ui.includes('times')||!ui.includes('hejie-business-v76')||!/\bhost\.save\(key,/.test(ui)||!/\bgame\s*=\s*RiverGuild\b/.test(ui))
-  throw Error('Expected single V7.8 save slot');
+   !ui.includes('v:s.continuous?100:78')||!ui.includes('hejie-continuous-v100')||!ui.includes('legacyCount')||!ui.includes('hejie-ranks-v77')||!ui.includes('times')||!ui.includes('hejie-business-v76')||!/\bhost\.save\(key,/.test(ui)||!/\bgame\s*=\s*RiverGuild\b/.test(ui))
+  throw Error('Expected separate continuous and campaign slots');
 new (require('node:vm').Script)(code);
 const config=JSON.parse(read('project.config.json'));
 if(config.appid!=='tt8d33fb8e134b849102'||config.compileType!=='game')throw Error('Wrong project');
@@ -195,6 +193,6 @@ const size=output.reduce((n,a)=>n+a.bytes,0)+Object.values({...staged,...entries
 if(size>3.9*1024*1024)throw Error('Package exceeds 3.9 MiB: '+size);
 for(const [name,contents] of Object.entries({...staged,...entries}))file(name,contents);
 fs.writeFileSync(path.join(reports,'tt-landscapes.json'),json(Object.fromEntries(Object.entries(repacked).map(([id,{data,...m}])=>[id,m]))));
-const manifest={type:'douyin-local-step1',inputs,output,bytes:output.reduce((n,v)=>n+v.bytes,0)};
+const manifest={type:'douyin-local-v101',inputs,output,bytes:output.reduce((n,v)=>n+v.bytes,0)};
 fs.writeFileSync(path.join(reports,'tt-build.json'),json(manifest));
 console.log(path.join(out,'game.js'),output.length,'files',manifest.bytes,'bytes');

@@ -211,6 +211,7 @@
     const gift=game.gift(s);
     if(gift.canHang)return '开店礼 · 点一下或拖到店上';
     if(fx?.id==='hangGift'&&gift.active)return gift.name+' · '+giftText(gift.source);
+    if(s.continuous)return a.staff?'店员持续当班，回小镇收账':a.canHire?'请人看店，持续赚取店款':'点气泡接活，攒钱请店员';
     if(a.staff&&s.day===1)return '点「明天」领店员货款 '+a.auto;
     if(done&&last()?.giftBonus)return '含招牌照加价 +'+last().giftBonus;
     if(s.day===1&&!a.staff)return a.canHire?'请人看店，明天有收入':'点气泡接活，攒钱请店员';

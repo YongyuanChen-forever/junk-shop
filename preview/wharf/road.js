@@ -1,6 +1,7 @@
   // The handbook projects the current save. Navigation never buys, collects or advances a day.
   let roadPin=null,roadCache=null,roadStart=-1e5;
   function roadList(){
+    if(s.continuous)return dRows();
     if(roadCache?.state===s)return roadCache.rows;
     const row=(title,note,icon,aim='',site='',counter=false)=>({title,note,icon,aim,site,counter});
     const day=s.day,b=game.business(s,'bun'),t=game.business(s,'tea'),gift=game.gift(s);
@@ -67,7 +68,11 @@
     roadCache={state:s,rows};return rows;
   }
   function roadIcon(key,x,y,d){
-    if(key==='bun'||key==='tea')facade(key,1,x,y+d*.42,d,d*.87);
+    // Goods use numeric sprite indices, including zero. Shops use string IDs.
+    if(s.continuous&&Number.isInteger(key))item(key,x,y,d);
+    else if(s.continuous&&key==='stall')tool(8,x,y,d);
+    else if(s.continuous&&key==='watch')watchStamp(x,y,d);
+    else if(game.businessSites.includes(key))facade(key,1,x,y+d*.42,d,d*.87);
     else if(key==='staff')portrait(staffFace('bun'),x,y,d*.87);
     else if(key==='chief')chiefPortrait(0,x,y,d*.85);
     else if(key==='food')workArt('makeYoutiao',x,y,d);
@@ -91,8 +96,8 @@
       rounded(-18,-21,35,38,5,'#fff0bd','#fdd77a',1.2);
       rounded(-16,-19,31,34,4,'#b74622');
       line([[-11,-17],[-11,14]],gold,1.6);
-      text('任',2,-9,14,paper,18);
-      text('务',2,6,14,paper,18);
+      text(s.continuous?'掌':'任',2,-9,14,paper,18);
+      text(s.continuous?'柜':'务',2,6,14,paper,18);
       star(16,-18,6+1.5*waver(260),gold);
     });
     const max=w-80;
@@ -117,17 +122,17 @@
     wishScene(32,y+49,326,118,lamps());
     rounded(35,y+64,320,90,0,grad(y+64,90,'#112d2600','#082821ed'));
     ctx.restore();
-    text('第 '+s.day+' 天 · '+r.title,45,y+133,16,paper,152,'left');
-    const first=expanded()&&s.day<=7;
-    const marks=[s.milestones.breakfast,s.business.staff.bun,s.milestones.ownSites.includes('tea'),s.guild.completed||s.guild.posts.some(Boolean),s.guild.completed];
+    text(s.continuous?'Lv.'+r.level+' · '+r.title:'第 '+s.day+' 天 · '+r.title,45,y+133,16,paper,152,'left');
+    const first=!s.continuous&&expanded()&&s.day<=7;
+    const marks=s.continuous?[s.milestones.breakfast,s.business.staff.bun,s.guild.d10.staffPaid,s.milestones.ownSites.includes('tea'),s.guild.completed]:[s.milestones.breakfast,s.business.staff.bun,s.milestones.ownSites.includes('tea'),s.guild.completed||s.guild.posts.some(Boolean),s.guild.completed];
     const steps=marks.filter(Boolean).length;
-    const label=s.day>7?'自营店铺  '+s.business.owned.length+'/10':'开张进度  '+steps+'/5';
+    const label=s.continuous?'起步目标  '+steps+'/5':s.day>7?'自营店铺  '+s.business.owned.length+'/10':'开张进度  '+steps+'/5';
     const n=s.day>7?s.business.owned.length/10:steps/5;
     text(label,345,y+178,14,green,125,'right');
     rounded(228,y+190,117,5,3,'#d8bb81');
     if(n)rounded(228,y+190,n*117,5,3,green);
     if(s.day<=7){
-      ['早餐','店员','茶馆','掌柜','商路'].forEach((name,i)=>{
+      (s.continuous?['早餐','店员','收账','茶馆','商路']:['早餐','店员','茶馆','掌柜','商路']).forEach((name,i)=>{
         const x=67+i*64,v=y+531;
         const on=marks[i];
         trans(x,v,on?-.05:0,()=>{
@@ -143,8 +148,8 @@
       text(first?'河灯会 '+lamps()+'/7  ›':'查看身份  ›',279,y+125,16,green,124);
       target(id,208,y+96,143,56);
     }
-    text('当前主线',40,y+181,17,rust,137,'left');
-    text('经营目标',40,y+314,17,rust,142,'left');
+    text(s.continuous?'下一笔生意':'当前主线',40,y+181,17,rust,137,'left');
+    text(s.continuous?'还可以做':'经营目标',40,y+314,17,rust,142,'left');
     rows.forEach((a,i)=>{
       const top=y+[201,333,425][i];
       const done=!a.aim,lock=a.aim==='locked';
@@ -172,7 +177,14 @@
     }
   }
   function roadAction(id){
-    if(!modal&&id==='roadBook'){
+    if(s.continuous&&id==='dLedger'&&!modal&&s.stage==='map'){
+      modal='dLedger';
+    }else if(s.continuous&&modal==='dLedger'&&id==='dCollect'){
+      if(game.guild(s,Date.now()).amount){modal='';act('collect');}
+      return true;
+    }else if(s.continuous&&((modal==='dLedger'&&id==='dGo')||(modal==='road'&&/^roadTo[0-2]$/.test(id)))){
+      dOpen(id==='dGo'?dGoal():dRows()[Number(id.slice(-1))]);
+    }else if(!modal&&id==='roadBook'){
       modal='road';roadPin=null;roadStart=now();
     }else if(modal==='road'&&/^roadTo[0-2]$/.test(id)){
       const a=roadList()[+id.slice(-1)];

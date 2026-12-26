@@ -83,18 +83,22 @@
 
     for(let j=1;j<6;j++)line([[j*65,y+92],[j*65,y+131]],'#ffeabc30',1);
     line([[0,y+74],[390,y+74]],'#d1a057',2);
-    const main=can?'next':auto?'delegate':q&&!occupied?'task':q?'follow':'stalls';
+    const main=s.continuous===true?'dLedger':can?'next':auto?'delegate':q&&!occupied?'task':q?'follow':'stalls';
     const vessel=s.guild.fleet?.trip?game.exchange(s,Date.now()).trip:null;
     const dockLabel=s.guild.freight?.pending?'续单':vessel?.ready?'收船':vessel?'航行中':'发货';
     const entries=[['guild','管店'],['crew','掌柜'],['league',b?(b.finished?'看战报':'续赛'):'商会'],['tradeMap','商路'],
         ['freight',dockLabel],
-        [main,can?'明天':auto?'托管':q?'主线':'摊位']];
+        [main,s.continuous===true?'生意簿':can?'明天':auto?'托管':q?'主线':'摊位']];
     entries.forEach(([key,name],i)=>{
       const x=32.5+i*65,cy=y+97+(pressed?.id===key?3:0);
       if(pressed?.id===key)rounded(x-29,y+79,58,63,14,'#fff6cb28',gold,1);
       townIcon(i,x,cy,key,b,vessel);
       if(i===5){
-        if(can||auto){
+        if(s.continuous===true){
+          rounded(x-16,cy-17,32,36,5,'#f7ebbc','#d9a555',2);
+          for(const v of [-10,0,10])line([[x-19,cy+v],[x-12,cy+v]],gold,3);
+          token(x+2,cy,11);
+        }else if(can||auto){
           glow(x,cy,30,'#ffcf6b77');
           circle(x,cy,13,'#ffd76f','#fff3c5',2);
           for(let j=0;j<8;j++)trans(x,cy,j*tau/8,()=>line([[0,16],[0,20]],'#ffd876',2.7));
@@ -136,7 +140,7 @@
     }else if(id==='tradeMap'&&!modal){
       const g=game.guild(s),m=g.people.find(p=>p.site);
       pickStore(g,m?.site||g.sites.find(v=>v.active)?.id||focus);
-      modal='routes';
+      if(s.continuous)enterRoutes(g);else modal='routes';
     }else if(id==='income'&&!modal)modal='income';
     else if(id==='collect'&&modal==='income'){
       modal='';return guildAction('collect');
@@ -258,7 +262,8 @@
       sign(195,wide?mid+30:mid,282,40,(count?'名下 '+count+' 摊  ·  每分 +'+v.passive:'赢下商会订单，收购第一个摊位')+' ›',15);
       target('stalls',17,start,356,y-start);
     }
-    text('已攒 '+g.amount+' / '+g.cap+'  ·  最多 '+g.minutes+' 分钟',195,y+22,16,green);
+    text(s.continuous===true&&g.amount>g.cap?'待收 '+g.amount+' · 超过当前上限 '+g.cap+'，已保留':
+      '已攒 '+g.amount+' / '+g.cap+'  ·  最多 '+g.minutes+' 分钟',195,y+22,16,green);
     button('collect',28,y+54,334,56,g.amount?'全部收账  +'+g.amount:'回店经营',g.amount?'gold':'jade',-1,20);
   }
   function fairGround(h){

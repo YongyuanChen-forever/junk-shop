@@ -1,6 +1,6 @@
   // The same ledger is used by a foreground order, a return visit and a shop handover.
-  let guildSite='',captain=0,pact=null,dispatchAt=-Infinity,receipt=null;
-  function resetGuild(){guildSite='';captain=0;pact=receipt=null;dispatchAt=-Infinity;}
+  let guildSite='',captain=0,pact=null,dispatchAt=-Infinity,receipt=null,anotherPort=false;
+  function resetGuild(){guildSite='';captain=0;pact=receipt=null;anotherPort=false;dispatchAt=-Infinity;}
   const empireRate=n=>(n>=0?'+':'')+n+'/分';
   const ownerName=site=>landmarks[site]||'待派';
   const memberAt=g=>g.sites.find(a=>a.id===guildSite);
@@ -11,12 +11,65 @@
     const best=g.people.findIndex(p=>p.unlocked&&p.match.includes(a.id));
     captain=a.manager>=0?a.manager:best>=0?best:0;
   }
+  function pairView(g){
+    return s.continuous&&(guildSite==='bun'||guildSite==='tea')&&
+      ['bun','tea'].every(site=>s.milestones.ownSites.includes(site));
+  }
+  function stationCards(g,h){
+    const person=g.people[captain],y=67,bottom=h-56,split=bottom-68;
+    rounded(0,0,W,h+1,0,grad(0,h,'#103d33','#205448'));
+    button('resume',11,8,90,50,'回街上','beige',-1,16);
+    type('掌柜派驻',187,32,21,paper,700,'kai','center',142);
+    rounded(271,15,106,34,16,'#092e24','#dfb473',1.2);
+    token(287,32,11);text(s.cash,336,32,18,paper,69);
+    for(const [i,site] of ['bun','tea'].entries()){
+      const x=11+187*i,mid=x+90,on=site===guildSite,here=person.site===site;
+      const current=g.sites.find(a=>a.id===site),per=game.preview(s,captain,site);
+      const key=site==='bun'?'previewBun':'previewTea';
+      ctx.save();rounded(x,y,180,bottom-y,15);ctx.clip();
+      storefrontArt(site,x,y,180,split-y+4);
+      rounded(x,split-33,180,34,0,grad(split-33,34,'#082a2000','#082a20cb'));
+      rounded(x,split,180,68,0,on?'#ffe6b1':'#fff6dc');
+      ctx.restore();
+      rounded(x,y,180,bottom-y,15,null,on?'#ffcd57':'#d9bf8b',on?3:1.3);
+      rounded(x+6,y+6,89,29,13,'#113830ed',on?'#ffe587':'#f5e7b8',1);
+      text(ownerName(site),x+51,y+20,16,paper,80);
+      if(on)check(x+158,y+22,14);
+      if(current.manager>=0)chiefPortrait(current.manager,x+125,split-21,38);
+      const gain=per.gain;
+      const price=!person.unlocked?'尚未解锁':here?'全镇 '+g.rate+' / 分':g.rate+' → '+per.rate+' / 分';
+      text(price,mid,split+19,19,green,165);
+      const left=on&&current.manager>=0&&!here?'换人 · ':'';
+      const label=!person.unlocked?'请选择可用掌柜':here?person.name+'已在店':
+        left+(gain>0?'多赚 '+gain:gain<0?'少赚 '+(-gain):'收入不变');
+      rounded(mid-71,split+35,142,26,12,on?'#a23d20':'#ecdcba');
+      text(label,mid,split+48,15,on?paper:ink,134);
+      target(key,x,y,180,bottom-y);
+    }
+    const cy=h-28,many=g.sites.length>2;
+    if(many){
+      for(const dir of [-1,1]){
+        const x=dir<0?30:360;
+        type(dir<0?'‹':'›',x,cy,30,gold,700,'num');
+        target(dir<0?'guildPrev':'guildNext',x-27,bottom+1,54,54);
+      }
+    }
+    text('全镇每分钟 · 两店试算',many?138:110,cy,15,paper,165);
+    const tx=many?285:318;
+    text('扩建管理 ›',tx,cy,15,gold,93);target('toExpansion',tx-46,bottom+1,92,54);
+  }
+  function enterRoutes(g,preferred=-1){
+    const leader=firstLeader(g,preferred);
+    if(leader>=0){captain=leader;guildSite=g.people[leader].site;}
+    else if(!g.people[captain]?.unlocked)captain=firstMentor(g);
+    anotherPort=false;modal='routes';
+  }
   function guildBar(g){
-    const y=81,full=g.amount>=g.cap,hot=g.amount>0;
+    const y=81,full=g.amount>=g.cap&&(s.continuous!==true||g.amount>0),hot=g.amount>0;
     rounded(10,59,135,43,15,'#f8ebcb','#e8bd70',1.4);
     tool(8,30,y,35);
     text(empireRate(g.rate),89,y,17,rust,83);text('›',136,y,17,green,12);
-    if(s.day<=7&&fx?.openRate&&age()<2080&&!modal){
+    if((s.continuous===true||s.day<=7)&&fx?.openRate&&age()<2080&&!modal){
       const p=clamp(age()/2080);
       rounded(8,57,139,47,16,null,'#ffdd65',2+Math.sin(p*5*tau));
       for(let i=0;i<3;i++)star(28+i*47,62+5*Math.sin(p*12+i*3),5*Math.sin(p*Math.PI),gold);
@@ -25,7 +78,7 @@
     const light=streetPhase>1.5&&streetPhase<2.5?2:streetPhase>=.5&&streetPhase<=1.5?1:0;
     rounded(151,60,89,42,17,'#193a43',lightMode===3?'#ffe3a678':gold,1.2);
     hourIcon(light,170,y);
-    text('第'+s.day+'天',208,y,15,paper,54);
+    text(s.continuous===true?['早市','夕照','夜灯'][light]+' ›':'第'+s.day+'天',208,y,15,paper,54);
     target('hour',148,55,95,54);
     rounded(246,59,134,43,15,hot?grad(61,42,'#d1512b','#a02712'):'#10362e',hot?'#ffe4a0':'#94b793',1.7);
     token(266,y,10.8);
@@ -39,12 +92,14 @@
     const [a,b]=pointOf(focus),m=site.manager;
     const idle=g.people.findIndex(p=>p.unlocked&&!p.site&&p.match.includes(focus));
     const invite=m<0&&idle>=0;
-    const cargo=g.order;
+    const cargo=s.continuous&&firstSaleDone()?null:g.order;
     const ready=g.completed===0&&m>=0&&g.offers[m]?.ready;
     const foot=topEdge+camera.y+facades[focus][1]*mapHeight(camera.z);
     if(!q&&foot+52<base&&openingPlan(g,a,foot))return;
-    if(shortWeek()&&s.day===1&&focus==='bun'&&s.business.staff.bun)return watchNote(a,foot,base);
-    const visible=!q&&foot+52<base;
+    const first=firstTradeReady()&&!firstSaleDone();
+    if(!first&&focus==='bun'&&s.business.staff.bun&&(s.continuous===true?game.watchDeal(s).available:shortWeek()&&s.day===1))return watchNote(a,foot,base);
+    // Keep opening recommendations clear until the first two stores are established.
+    const visible=!q&&foot+52<base&&(s.continuous!==true||cargo||game.rank(s).level>=4)&&(!first||cargo?.site===focus);
     if(visible){
       const x=clamp(a,115,225),y=Math.min(foot+79,base-32);
       const person=invite?idle:m;
@@ -96,22 +151,41 @@
   function guildAction(id){
     if(s.stage!=='map'||!expanded())return false;
     if(!['guild','manageHere','firstRoute','guildPrev','guildNext','guildBack','guildCancel','guildSeal',
-      'collect','routes','partners','cargo','shipNow','goStore','place','train','helper','resume'].includes(id)&&
+      'collect','routes','partners','cargo','shipNow','goStore','place','train','helper','resume','previewBun','previewTea','nextPort','routeCollect','routeEarn','routeOpen'].includes(id)&&
       !/^(route|captain|person)[0-5]$/.test(id))return false;
     if(id==='resume'&&modal!=='guild')return false;
     const ms=Date.now(),g=game.guild(s,ms),a=memberAt(g),p=g.people[captain];
     let cue='tap',event='';
-    if(id==='guild'||id==='manageHere'||id==='firstRoute'){
+    if(s.continuous&&(id==='previewBun'||id==='previewTea')){
+      if(modal!=='guild'||!pairView(g))return true;
+      pickStore(g,id==='previewBun'?'bun':'tea',true);
+    }else if(s.continuous&&id==='nextPort'&&modal==='routes'){
+      anotherPort=true;
+    }else if(s.continuous&&id==='routeCollect'&&modal==='routes'){
+      if(g.completed||!g.amount||firstQuote(g).id!==id)return true;
+      event='collect';
+    }else if(s.continuous&&id==='routeOpen'&&modal==='routes'){
+      const site=s.business.owned.find(k=>!s.milestones.ownSites.includes(k))||nextPurchase()?.id;
+      if(site){modal='';manual=false;frameSite(site,true);act(site);}
+      else modal='road';
+      return true;
+    }else if(s.continuous&&id==='routeEarn'&&modal==='routes'){
+      if(g.completed||firstQuote(g).id!==id)return true;
+      const site=p?.site||g.sites.find(x=>x.active)?.id;
+      if(site){modal='';manual=false;frameSite(site,true);act(site);}
+      return true;
+    }else if(id==='guild'||id==='manageHere'||id==='firstRoute'){
       if(!g.sites.length)return false;
       if(modal!=='routes')pickStore(g,focus);
-      modal=id==='firstRoute'?'routes':'guild';
+      if(s.continuous&&id==='firstRoute')enterRoutes(g);
+      else modal=id==='firstRoute'?'routes':'guild';
     }else if(id==='resume'||id==='guildBack'){
       modal='';pact=null;
     }else if(id==='collect'){
       if(!g.amount){
         if(!modal){modal='income';}
       }else event='collect';
-    }else if(id==='routes')modal='routes';
+    }else if(id==='routes'){if(s.continuous)enterRoutes(g,captain);else modal='routes';}
     else if(id==='partners'){
       modal='guild';
       const post=p.site||g.sites.find(v=>v.active&&p.match.includes(v.id))?.id||g.sites.find(v=>v.active)?.id;
@@ -144,7 +218,7 @@
         pact={title:'招一名帮工',sub:ownerName(site)+' · 协助当班店员',event:'helper:'+site,cost:a.cost,gain:a.gain};
       }else if(id==='train'&&p.unlocked&&p.cost){
         pact={title:p.name+'进修',sub:'手艺 '+p.level+' 级 → '+(p.level+1)+' 级',event:'train'+captain,cost:p.cost,gain:p.gain};
-      }else if(/^route[0-5]$/.test(id)&&offer?.ready&&j){
+      }else if(id==='route'+captain&&offer?.ready&&j){
         pact={title:'开通'+j.name,sub:p.name+'带队 · 商路加成 +'+j.bonus+'%',event:'route'+captain,cost:j.fee,gain:offer.gain};
       }
       if(pact){
@@ -157,6 +231,10 @@
         const at=now(),row=u.log.length>s.log.length?u.log[u.log.length-1]:null;
         s=u;events.push(event);times.push(ms);save();
         fx={time:at,id:event,row};
+        if(s.continuous&&event.startsWith('place')){
+          fx.placement={site:u.guild.posts[captain],name:p.name,from:g.rate,rate:game.guild(u).rate};
+        }
+        if(s.continuous&&row?.shipOrder)anotherPort=false;
         if(event==='collect'){
           cue='sell';receipt={time:at,label:'商号入账  +'+row.got};morning=promotion=null;
         }else{cue='celebrate';dispatchAt=at;}
@@ -170,6 +248,9 @@
     const shop=game.business(s,a.id),extra=Math.max(0,H-675);
     const h=H-425-Math.round(extra*.16),u=(H-h-425)/4;
     const n=g.sites.length,back=()=>button('resume',11,9,90,50,'回街上','beige',-1,16);
+    const pair=pairView(g),dragging=!pair&&modal==='guild'&&pressed?.drag&&/^person[0-5]$/.test(pressed.id);
+    if(pair)stationCards(g,h);
+    else{
     shopFloor(a.id,0,65,W,h-60,g);
     rounded(0,0,W,94,0,grad(0,94,'#0d362efc','#0b2c2000'));
     rounded(0,h-77,W,80,0,grad(h-77,80,'#25150000','#331500c9'));
@@ -178,7 +259,6 @@
     type(shop.name+' · '+shop.level+'级',187,31,20,paper,700,'kai','center',144);
     rounded(270,16,109,34,15,'#08291fee','#edcf90',1);
     token(287,32,11);text(s.cash,336,33,18,paper,70);
-    const dragging=modal==='guild'&&pressed?.drag&&/^person[0-5]$/.test(pressed.id);
     const mid=Math.min(144,(h+66)/2);
     if(n>1){
       for(const dir of [-1,1]){
@@ -201,6 +281,7 @@
       workArt(o.job,232,88,40);
       text('船单 '+o.name+' +'+o.bonus,316,87,14,paper,120);
       target('cargo',208,66,180,54);
+    }
     }
     if(dragging){
       const d=g.people[+pressed.id.slice(-1)];
@@ -242,7 +323,9 @@
     });
     const v=game.preview(s,captain,here?'':a.id);
     const names=person.match.map(ownerName).join('、');
-    const info=person.unlocked?'擅长'+names:person.need+'后加入';
+    const result=s.continuous&&fx?.placement&&fx.placement.site===a.id&&here?fx.placement:null;
+    const info=result?result.name+'已到'+shop.name+' · 全镇 '+result.from+' → '+result.rate+' / 分':
+      person.unlocked?'擅长'+names:person.need+'后加入';
     const y2=cy+112+u;
     if(g.people.length===6){
       text(info,16,y2,14,'#694822',214,'left');
@@ -254,6 +337,7 @@
     if(!a.active){move='goStore';label='去交第一单';}
     else if(!person.unlocked){move='';label=person.need;}
     else if(here)label='撤回'+person.name+'  '+empireRate(v.gain);
+    if(s.continuous&&move==='place'&&!here)label='派去'+shop.name+(person.site||m>=0?' · 改派':' · 免费');
     if(move)button(move,16,y2+(g.people.length===6?27:18),209,50,label,here?'beige':'gold',-1,17);
     else sign(120,y2+43,202,43,label,16,'#795c3c');
     const train=person.unlocked&&person.cost>0;
@@ -262,15 +346,21 @@
     else sign(304,y2+43,131,44,person.unlocked?'已满级':'未加入',16,'#825c37');
     const yy=H-91;
     const hiring=!shop.staff;
-    const action=hiring?'雇店员':a.cost?'添帮工 '+a.cost:'帮工已满';
+    const action=hiring?s.continuous===true&&!shop.hireName?'先教一单':'雇店员':a.cost?'添帮工 '+a.cost:'帮工已满';
     if(hiring||a.cost)button(hiring?'goStore':'helper',16,yy-24,165,50,action,'beige',hiring?8:-1,17);
     else sign(99,yy,160,42,action,16);
-    button('routes',190,yy-24,184,50,g.completed===g.routes.length?'全线通航':'跑商  '+g.completed+'/'+g.routes.length+'  ›','gold',-1,18);
+    const ready=s.continuous&&!g.completed&&g.people.some(v=>v.unlocked&&v.site);
+    button('routes',190,yy-24,184,50,ready?'看第一条商路 ›':g.completed===g.routes.length?'全线通航':'跑商  '+g.completed+'/'+g.routes.length+'  ›',pair&&!ready?'jade':'gold',-1,18);
     const detail=(!a.active?'先在自家店交货，回来就有进账':!person.unlocked?'换一位掌柜试试':
       here&&!g.completed?'派驻完成！带掌柜去开第一条商路':m<0?'把掌柜拖进店，拿手的生意赚得多':
       '当班店员 '+(hiring?'0':'1')+'  ·  帮工 '+a.helpers+'/2  ·  商路 +'+g.bonus+'%');
     if(a.id==='bun'&&game.gift(s).canHang&&!dragging)giftPlate(195,H-34,game.gift(s));
-    else text(detail,195,H-36,15,green,350);
+    else if(pair){
+      const change=result&&result.rate-result.from;
+      const tip=result?'本次派驻 · 全镇每分钟 '+(change>0?'多赚 '+change:change<0?'少赚 '+(-change):'收入不变'):
+        '店员照常当班，掌柜能帮店里多赚钱';
+      text(tip,195,H-34,16,result?rust:green,351);
+    }else text(detail,195,H-36,15,green,350);
     if(dragging){
       shadow(pressed.x,pressed.y+29,83);
       chiefPortrait(+pressed.id.slice(-1),pressed.x,pressed.y,81);
@@ -292,12 +382,14 @@
     if(event.startsWith('helper'))tool(9,195,y+100,91);
     else chiefPortrait(captain,195,y+97,77);
     text(sub,195,y+172,17,green,308);
-    const affordable=!cost||s.cash>=cost+20;
+    const port=s.continuous&&event.startsWith('route');
+    const reserve=port?game.business(s,g.people[captain].site).reserve:20;
+    const affordable=!cost||s.cash>=cost+reserve;
     text('全镇每分钟',195,y+206,15,'#855132');
     type(g.rate+'   →   '+(g.rate+gain),195,y+237,26,gain<0?rust:green,700,'num','center',296);
     const order=event.startsWith('route')?g.routes[g.completed]:null;
-    if(order)text('到港接船单  ·  额外 +'+order.shipBonus,195,y+142,15,rust,249);
-    const info=cost?affordable?'付完还剩 '+(s.cash-cost):'留 20 周转，还差 '+(cost+20-s.cash):'免费调整 · 随时能换回来';
+    if(order)text((port?'船单一次加价 +':'到港接船单  ·  额外 +')+order.shipBonus,195,y+142,15,rust,249);
+    const info=cost?affordable?'付完还剩 '+(s.cash-cost)+(port?' · 至少留 '+reserve+' 周转':''):'留 '+reserve+' 周转，还差 '+(cost+reserve-s.cash):'免费调整 · 随时能换回来';
     text(info,195,y+273,17,affordable?green:rust,309);
     if(affordable){
       button('guildCancel',38,y+305,120,51,'再想想','beige',-1,17);

@@ -236,7 +236,7 @@
     shade(8,-3,()=>rounded(-1,y,392,305,20,grad(y,270,'#fff9e6','#f6e2bb'),'#a8733b',1.8));
     text('每单 '+stage.earn+' 起',88,y+29,18,green,147);
     diamond(178,y+29,6,'#ab783b');
-    text(rate?'本店每分 +'+rate:stage.owned&&a.staff?'每晚 +'+stage.auto:'自营交货后攒钱',276,y+29,17,rust,176);
+    text(rate?'本店每分 +'+rate:stage.owned&&a.staff&&!s.continuous?'每晚 +'+stage.auto:'自营交货后攒钱',276,y+29,17,rust,176);
     for(let i=1;i<=3;i++){
       const x=75+(i-1)*120,selected=i===lv;
       rounded(x-54,y+53,108,117,14,selected?'#ffe5a5':'#f4e2b9',selected?rust:'#d0ae70',selected?2.6:1);

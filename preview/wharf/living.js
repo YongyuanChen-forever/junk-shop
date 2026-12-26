@@ -17,14 +17,14 @@
     const time=streetTime%150000;
     const auto=isDusk()?2:time<65000?0:time<79000?(time-65000)/14000:
       time<97000?1:time<111000?1+(time-97000)/14000:time<135000?2:2+(time-135000)/15000;
-    const to=lightMode===3?auto:lightMode,u=quiet?1:ease(clamp((stamp-lightChange)/540));
+    const to=lightMode===3?(s.continuous?0:auto):lightMode,u=quiet?1:ease(clamp((stamp-lightChange)/540));
     streetPhase=litStart+(to-litStart)*u;
   }
   function lifeAction(id){
     if(modal||s.stage!=='map'||!expanded())return false;
     if(id==='hour'||/^sky[0-3]$/.test(id)){
       litStart=streetPhase;lightChange=now();
-      lightMode=id==='hour'?(lightMode===3?(isDusk()?0:1):lightMode===0?3:lightMode===2?0:2):+id.slice(-1);
+      lightMode=s.continuous&&id==='hour'?((lightMode%3)+1)%3:id==='hour'?(lightMode===3?(isDusk()?0:1):lightMode===0?3:lightMode===2?0:2):+id.slice(-1);
     }else if(id==='stroll'&&!promenade){
       sceneBefore={...camera};promenade=true;frameAll();
     }else if(id==='returnStreet'&&promenade){
@@ -124,7 +124,7 @@
     icons(310,28,false);icons(362,28,true);
     target('music',286,2,48,51);target('book',338,2,51,51);
     if(g.rate)guildBar(g);
-    else text('第 '+s.day+' 天 · 河街早市',195,67,16,gold,190);
+    else text(s.continuous?'河街 · 持续经营':'第 '+s.day+' 天 · 河街早市',195,67,16,gold,190);
   }
   function counterGuest(g,base){
     const a=game.business(s,focus);

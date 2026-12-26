@@ -1,6 +1,10 @@
   // A consignor accepts the watch unopened, or pays the inspected price after repair.
   function watchAction(id){
-    if(id==='watchView'&&(!modal||modal==='stall')&&s.milestones.breakfast&&s.day<=7&&s.stage==='map'){
+    if(s.continuous===true&&id==='dWatchPay'&&modal==='watchView'&&game.watchDeal(s).settled){
+      if(game.guild(s,Date.now()).amount){modal='';act('collect');}
+      return true;
+    }
+    if(id==='watchView'&&(!modal||modal==='stall')&&s.milestones.breakfast&&(s.continuous===true||s.day<=7)&&s.stage==='map'){
       modal='watchView';music.cue('tap');
     }else if(modal==='watchView'&&['watchInspect','watchOpen','watchKeep'].includes(id)){
       if(!chamberStep(id))return true;
@@ -70,7 +74,7 @@
     rounded(35,y+62,320,325,18,grad(y+62,325,'#22584a','#0a2c29'),'#ac692e',2);
     rounded(40,y+67,310,315,15,null,'#f0cd866e',1.3);
     token(63,y+91,11);text(s.cash,80,y+91,17,paper,76,'left');
-    text('第'+s.day+'天 · 一天一只',325,y+91,15,gold,162,'right');
+    text(s.continuous===true?v.remaining?'再交 '+v.remaining+' 单自营换新表':'第 '+v.number+' 笔寄卖':'第'+s.day+'天 · 一天一只',325,y+91,15,gold,162,'right');
     watchFace(185,cy,v);
     const initial=!v.inspected,spot=initial?'拧表冠 · 试试走时':!r?v.hint:r.id==='watchKeep'?'原样交表':r.profit<0?'机芯缺齿':'原装好机芯';
     if(initial){
@@ -86,7 +90,11 @@
       const keep=r.id==='watchKeep',label=keep?'稳稳成交':r.profit>0?'修好了':'没修成';
       text(label+(r.profit<0?'  ·  亏了 ':'  ·  净赚 ')+money(Math.abs(r.profit)),195,y+421,21,r.profit<0?rust:green,285);
       text(keep?'没花检修费':('卖出 '+r.got+' − 检修 '+r.paid+'   ·   原样能赚 '+v.certain),195,y+456,16,ink,293);
-      button('resume',55,y+483,280,57,'回街上','gold',-1,19);
+      const amount=s.continuous===true?game.guild(s,Date.now()).amount:0;
+      if(amount){
+        button('resume',43,y+483,130,57,'回小镇','beige',-1,17);
+        button('dWatchPay',180,y+483,166,57,'收账 +'+amount,'gold',-1,18);
+      }else button('resume',55,y+483,280,57,'回街上','gold',-1,19);
       if(fx?.row===r&&age()<940&&r.profit>0)spill(195,y+433,age());
     }else{
       const good=v.hint==='走时平稳';

@@ -198,7 +198,7 @@
     riverHeader(g);
     const wide=camera.z<=1.05&&!focus;
     const edge=wide?topEdge-(g.rate?14:24):topEdge;
-    if(s.day<=7&&focus&&!flight){
+    if(!s.continuous&&s.day<=7&&focus&&!flight){
       const caption=shortWeek()&&game.businessSites.includes(focus)?landmarks[focus]:'河灯会';
       sign(195,topEdge+31,156,39,'',16,'#872f19');
       text(caption,156,topEdge+31,16,paper,64);
@@ -338,8 +338,9 @@
   function shopHint(a){
     if(!a.owned&&!a.eligible)return (a.open?'可代工  ·  ':'')+'Lv.'+a.requiredRank+' '+a.requiredTitle+' 可接手';
     if(!a.owned)return a.canBuy?'接手后，每单赚 '+a.nextEarn+' 起':'留 20 周转，再攒 '+(a.price+a.reserve-s.cash)+' 就够了';
+    if(a.staff&&s.continuous)return '店员当班 · '+a.staffName;
     if(a.staff)return '店员在'+a.staffName+'，每晚入账 '+a.auto;
-    if(!a.hireName)return '点成品开工，亲手送到客人手里';
+    if(!a.hireName)return '任选一份，做好后自动交给顾客';
     const hire=a.hireCost+a.reserve-s.cash;
     const goal=nextPurchase();
     // The next shop may be affordable while standing at a different counter.
@@ -372,14 +373,14 @@
       }
       if(done&&r.shipBonus){
         title=r.shipName+' · 交船单  '+signed(r.profit);
-        sub='含船单加价 '+r.shipBonus+'  ·  '+(r.gearBonus?'设备 +'+(r.gearBonus+(r.featureBonus||0)):a.staff?'每晚 +'+a.auto:a.canHire?'可以雇人了':'回店继续接活');
+        sub='含船单加价 '+r.shipBonus+'  ·  '+(r.gearBonus?'设备 +'+(r.gearBonus+(r.featureBonus||0)):a.staff?s.continuous?'店员持续当班':'每晚 +'+a.auto:a.canHire?'可以雇人了':'回店继续接活');
       }
       id=done?'again':focus;
       label=done?'再接一单':a.owned?'进店开工':a.open?'进店看看':'看看手艺';
       if(!a.owned&&a.canBuy&&!a.open){id='offerShop';label='接手'+a.name+'  '+money(a.price);}
       else if(!a.owned&&!a.eligible&&!a.open){id='rank';label='看晋升条件';}
     }else if(focus){
-      title=landmarks[focus]+'  ·  今日完工';sub=rank.need||'十里河街，等你来逛';
+      title=landmarks[focus]+(s.continuous?' · 经营中':'  ·  今日完工');sub=rank.need||'十里河街，等你来逛';
       id='atlas';label='逛逛全镇';
       if(focus==='staff'||focus==='store'){id='stall';label='回旧铺接活';}
     }else if(!q){

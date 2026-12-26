@@ -79,10 +79,16 @@ const RiverGuild = ((base) => {
   } });
   const fresh = (seed = 0) => start(base.fresh(seed));
   const validTime = n => Number.isSafeInteger(n) && n >= 0;
+  const cfg = base.d10Config;
+  function freshD(seed = 0) {
+    const s = fresh(seed);
+    const d10 = { deliveries: 0, priorCoins: 0, staffPaid: false, watchCount: 0, watchAt: null, suppliedAt: {} };
+    return { ...s, continuous: true, guild: { ...s.guild, d10 } };
+  }
   const active = (s, id) => s.business.owned.includes(id) &&
     (!!s.business.staff[id] || s.milestones.ownSites.includes(id));
   const unlocked = (s, i) => i >= 3 ? !!s.guild.league?.hired.includes(i) :
-    i === 2 ? s.day >= 7 : s.milestones.ownJobs.length > i;
+    i === 2 ? (s.continuous ? s.milestones.ownSites.length >= cfg.managerStores : s.day >= 7) : s.milestones.ownJobs.length > i;
   const canPay = (s, cost) => s.stage === 'map' && cost > 0 && s.cash >= cost + reserve;
 
   const gifts = {
@@ -100,18 +106,24 @@ const RiverGuild = ((base) => {
   }
   const giftHand = (s, site) => site === 'bun' && s.guild.gift === 'camera' ? gifts.camera.hand : 0;
 
-  // Each auction seed class gets all eight watch outcomes per 96 seeds.
-  function watchRoll(s) {
+  // A pending consignment keeps one number and the same clue, however many orders are made.
+  const remainingJobs = (d, used, cost) => used == null ? 0 : Math.max(0, used + cost - d.deliveries);
+  function watchRoll(s, number) {
     const n = Math.floor(s.seed / 12);
-    const key = (n >>> 3) + (s.seed % 12) * s.day + (s.day - 1) * 7;
+    const key = (n >>> 3) + (s.seed % 12) * number + (number - 1) * 7;
     return (n ^ (Math.imul(key, 2654435761) >>> 29)) & 7;
   }
   function watchDeal(s) {
-    const w = s.guild.watch, inspected = !!w && w.day === s.day;
+    const w = s.guild.watch, d = s.guild.d10;
+    const remaining = s.continuous ? remainingJobs(d, d.watchAt, cfg.watchInterval) : 0;
+    const number = s.continuous ? d.watchCount + (remaining ? 0 : 1) : s.day;
+    const inspected = !!w && (s.continuous ? w.number : w.day) === number;
     const result = inspected && w.index != null ? s.log[w.index] : null;
-    const available = s.stage === 'map' && s.milestones.breakfast && Number.isInteger(s.day) && s.day >= 1 && s.day <= 7 && !result;
+    const ready = s.continuous ? remaining === 0 : Number.isInteger(s.day) && s.day >= 1 && s.day <= 7;
+    const available = s.stage === 'map' && s.milestones.breakfast && ready && !result;
     return { available, inspected, settled: !!result, result, paid: 12, certain: 18, low: 6, high: 60,
-      hint: !inspected ? '' : watchRoll(s) < 4 ? '走时平稳' : '走时断续' };
+      ...(s.continuous ? { number, remaining } : {}),
+      hint: !inspected ? '' : watchRoll(s, number) < 4 ? '走时平稳' : '走时断续' };
   }
 
   // Apply both percentages before rounding. The displayed shop rates always add up.
@@ -129,14 +141,14 @@ const RiverGuild = ((base) => {
   // A unit is 1/60000 of a coin. Zero timestamps are untimed history. Settle at
   // the old rate before each accepted action, even when the action changes rank.
   function bank(s, at, rate = total(s)) {
-    const g = s.guild, minutes = base.rank(s).level + 2;
+    const g = s.guild, minutes = base.rank(s).level + (s.continuous ? cfg.capacityExtra : 2);
     const last = Math.max(g.last, at);
-    const elapsed = g.last ? Math.min(last - g.last, minutes * minute) : 0;
+    const elapsed = s.continuous || g.last ? Math.min(last - g.last, minutes * minute) : 0;
     const limit = minutes * rate;
     // Reassigning a manager may shrink the till. Keep everything already earned.
     const units = Math.max(g.units, Math.min(limit * minute, g.units + elapsed * rate));
-    const amount = Math.floor(units / minute), cap = Math.max(amount, limit);
-    const fill = cap && amount === cap ? 1 : units % minute / minute;
+    const amount = Math.floor(units / minute), cap = s.continuous ? limit : Math.max(amount, limit);
+    const fill = cap && amount >= cap ? 1 : units % minute / minute;
     return { last, units, minutes, amount, cap, fill };
   }
   const place = (g, i, site) => ({ ...g, posts: g.posts.map((id, j) => j === i ? site : id === site ? '' : id) });
@@ -154,6 +166,7 @@ const RiverGuild = ((base) => {
     return people.slice(0, size).map(({ name, match, need, skill, after }, i) => {
       const level = g.levels[i] || 1, site = g.posts[i] || '', open = unlocked(s, i);
       const cost = [0, 100, 300, 0][level];
+      if (i === 2 && s.continuous) need = '自营开张 ' + cfg.managerStores + ' 家店';
       if (after) need = g.league?.won >= after ? '去商会招募' : '商会胜' + after + '场';
       return { name, skill, level, site, cost, gain: cost && site ? local(s, site, train(g, i)) - local(s, site, g) : 0,
         canTrain: open && canPay(s, cost), match: match.slice(), unlocked: open, need: open ? '' : need };
@@ -170,7 +183,7 @@ const RiverGuild = ((base) => {
         canHelp: !!s.business.staff[id] && canPay(s, cost) };
     });
     const roster = team(s, g.levels.length);
-    const count = sites.filter(x => x.active).length;
+    const count = s.continuous ? s.milestones.ownSites.length : sites.filter(x => x.active).length;
     const gain = route ? total(s, { ...g, completed: completed + 1 }) - rate : 0;
     const offers = roster.map(p => {
       const expert = route && p.skill === people[route.match].skill;
@@ -316,7 +329,7 @@ const RiverGuild = ((base) => {
   }
 
   // Freight is separate from route orders and ordinary deliveries. Only an
-  // accepted booking reserves supplies. Employee quotas use the game day.
+  // accepted booking reserves supplies. Trial staff replenish by completed own orders.
   const supplies = {
     wheat: { name: '面粉', price: 18, job: 'makeWheat' },
     milk: { name: '牛奶', price: 22, job: 'makeMilk' },
@@ -333,9 +346,12 @@ const RiverGuild = ((base) => {
     const port = routes[s.guild.completed - 1]?.name || '邻镇渡口', routeBonus = s.guild.completed * 8;
     function material(id) {
       const { name, price, job } = supplies[id];
-      const direct = s.business.owned.includes(id) && s.business.staff[id] === job && supplied[id] !== s.day;
+      const d = s.guild.d10;
+      const staffRemaining = s.continuous ? remainingJobs(d, d.suppliedAt[id], cfg.supplyInterval) : 0;
+      const direct = s.business.owned.includes(id) && s.business.staff[id] === job &&
+        (s.continuous ? !staffRemaining : supplied[id] !== s.day);
       const source = s.empire.stock[id] ? 'stock' : direct ? 'staff' : 'market';
-      return Object.freeze({ id, name, price, source, cost: source === 'market' ? price : 0 });
+      return Object.freeze({ id, name, price, source, ...(s.continuous ? { staffRemaining } : {}), cost: source === 'market' ? price : 0 });
     }
     const orders = cargo.map(({ site, job, name, basePrice, needs }, i) => {
       const open = active(s, site), hot = i === count % cargo.length;
@@ -443,13 +459,16 @@ const RiverGuild = ((base) => {
     const { site, job, name, port, price, cost, profit } = order;
     const receipt = { site, job, name, port, price, cost, orderProfit: profit };
     if (!f.pending) {
-      const stock = { ...s.empire.stock }, supplied = { ...f.supplied };
+      const stock = { ...s.empire.stock };
+      const supplied = { ...(s.continuous ? g0.d10.suppliedAt : f.supplied) };
       for (const part of order.parts) {
         if (part.source === 'stock') stock[part.id]--;
-        if (part.source === 'staff') supplied[part.id] = s.day;
+        if (part.source === 'staff') supplied[part.id] = s.continuous ? g0.d10.deliveries : s.day;
       }
       const next = { ...s, empire: { ...s.empire, stock } };
-      const g = update({ pending: advance(0), supplied });
+      const g = update({ pending: advance(0) });
+      if (s.continuous) g.d10 = { ...g0.d10, suppliedAt: supplied };
+      else g.freight.supplied = supplied;
       return cost ? record(next, g, 'freightBuy', 0, cost, receipt) : { ...next, guild: g };
     }
     if (order.step < 2) return { ...s, guild: update({ pending: advance(order.step + 1) }) };
@@ -459,7 +478,7 @@ const RiverGuild = ((base) => {
   function league(s) {
     const g = s.guild, { won, stalls, hired, bout } = g.league || emptyLeague;
     const need = s.milestones.breakfast ? '' : '亲交一份自营早餐';
-    const count = s.business.owned.filter(id => active(s, id)).length;
+    const count = s.continuous ? s.milestones.ownSites.length : s.business.owned.filter(id => active(s, id)).length;
     const rounds = contests.map(({ name, rival, firm, reward, permit, price, income, stores }, i) => {
       const owned = stalls.includes(i);
       const requirement = need || (i < won ? '已经获胜' : i > won ? '先胜第' + i + '场' :
@@ -531,23 +550,30 @@ const RiverGuild = ((base) => {
     if (!action.test(id)) {
       const next = base.step(s, id);
       if (next === s) return s;
-      const { last, units } = bank(s, at);
+      const { last, units, amount } = bank(s, at);
       const g = { ...s.guild, last, units };
-      if (id === 'deliver' && s.stage === 'customer') return fulfill(s, next, g);
+      if (s.continuous && id === 'hireBun') g.d10 = { ...g.d10, priorCoins: amount };
+      if (id === 'deliver' && s.stage === 'customer') {
+        if (s.continuous && s.business.owned.includes(s.business.site)) {
+          g.d10 = { ...g.d10, deliveries: g.d10.deliveries + 1 };
+        }
+        return fulfill(s, next, g);
+      }
       return { ...next, guild: g };
     }
     if (s.stage !== 'map') return s;
     const { last, units, amount } = bank(s, at);
     const g = { ...s.guild, last, units };
     if (id.startsWith('watch')) {
-      const v = watchDeal(s), day = s.day;
+      const v = watchDeal(s), ticket = s.continuous ? { number: v.number } : { day: s.day };
       if (!v.available) return s;
-      if (id === 'watchInspect') return v.inspected ? s : { ...s, guild: { ...g, watch: { day } } };
+      if (id === 'watchInspect') return v.inspected ? s : { ...s, guild: { ...g, watch: ticket } };
       const open = id === 'watchOpen';
       if (!v.inspected || (open && !canPay(s, v.paid))) return s;
-      const roll = watchRoll(s);
+      const roll = watchRoll(s, s.continuous ? v.number : s.day);
       const got = !open ? v.certain : roll < 3 || roll === 4 ? v.high : v.low;
-      return record(s, { ...g, watch: { day, index: s.log.length } }, id, got, open ? v.paid : 0);
+      if (s.continuous) g.d10 = { ...g.d10, watchAt: g.d10.deliveries, watchCount: v.number };
+      return record(s, { ...g, watch: { ...ticket, index: s.log.length } }, id, got, open ? v.paid : 0);
     }
     if (id === 'hangGift') {
       const { source, canHang } = gift(s);
@@ -556,6 +582,10 @@ const RiverGuild = ((base) => {
     if (id.startsWith('league')) return contest(s, g, id);
     if (id === 'collect') {
       if (!amount) return s;
+      // A collection empties all whole coins. A pre-hire balance alone is not a new receipt.
+      if (s.continuous && s.business.staff.bun && !g.d10.staffPaid) {
+        g.d10 = { ...g.d10, staffPaid: amount > g.d10.priorCoins, priorCoins: 0 };
+      }
       return record(s, { ...g, units: units % minute }, id, amount, 0);
     }
     const i = Number(id[5]);
@@ -607,7 +637,20 @@ const RiverGuild = ((base) => {
     }
     return s;
   }
-  return { ...base, catalog, fresh, guild, gift, watchDeal, league, matchup, preview, fitout, freight, exchange, business, eastShop, craft,
+  function replayD(data) {
+    if (data?.v !== 100 || data.legacyCount !== 0 || !Number.isSafeInteger(data.seed) ||
+        typeof data.muted !== 'boolean' || !Array.isArray(data.events) || !Array.isArray(data.times) ||
+        data.events.length !== data.times.length) throw Error('Invalid continuous save');
+    let s = freshD(data.seed);
+    for (let i = 0; i < data.events.length; i++) {
+      if (!validTime(data.times[i])) throw Error('Invalid continuous time at ' + i);
+      const next = step(s, data.events[i], data.times[i]);
+      if (next === s) throw Error('Out-of-order continuous action at ' + i);
+      s = next;
+    }
+    return s;
+  }
+  return { ...base, catalog, fresh, freshD, replayD, guild, gift, watchDeal, league, matchup, preview, fitout, freight, exchange, business, eastShop, craft,
     step, replay, fromV76, fromV77 };
 })(typeof module !== 'undefined' ? require('./ranks') : RiverRanks);
 if (typeof module !== 'undefined') module.exports = RiverGuild;

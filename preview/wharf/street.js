@@ -75,7 +75,7 @@
     ['shop','小满刷好了新招牌','挂招牌'],
     ['shop','街坊搬着板凳来了','放映夜']];
   function appointment(){
-    if(s.done)return null;
+    if(s.continuous||s.done)return null;
     const w=game.empireTask(s)||game.wharfTask(s);
     if(w)return {site:w.site,story:w.hint,action:w.title};
     const a=appointments[s.day];

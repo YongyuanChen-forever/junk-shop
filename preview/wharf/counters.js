@@ -6,13 +6,17 @@
     const id=hire?shop.hire:shop.action;
     if(wageQuote?.state!==s||wageQuote.id!==id){
       // Preview a pure rule transition. Only signing the contract commits a trade.
-      const after=game.step(s,id,s.guild.last);
-      wageQuote={state:s,id,label:hire&&shop.id==='bun'?
-        '本店自动收入 '+bunRate(s)+' → '+bunRate(after)+' 金币/分钟，需收账':
+      const d=s.continuous===true;
+      // An unfunded quote uses a disposable copy. No writes, no implicit collection.
+      const source=d&&hire&&!shop.canHire?{...s,cash:Math.max(s.cash,shop.hireCost+shop.reserve)}:s;
+      const after=game.step(source,id,s.guild.last);
+      const from=storeRate(shop.id),to=storeRate(shop.id,after);
+      wageQuote={state:s,id,gain:to-from,label:d||hire&&shop.id==='bun'?
+        '本店自动收入 '+from+' → '+to+' 金币/分钟，需收账':
         '全镇每分 '+game.guild(s).rate+' → '+game.guild(after).rate+
         (hire?'':'   ·   每晚 '+shop.auto+' → '+shop.nextAuto)};
     }
-    return wageQuote.label;
+    return wageQuote;
   }
   function shiftBadge(shop,y){
     const lift=waver(416)*2;
@@ -22,7 +26,7 @@
     workArt(shop.staff,79,y+6+lift,41);
     star(93,y-14+lift,6+waver(210)*2);
     rounded(11,y+26,90,26,12,'#123f34','#ffce78',1.7);
-    text('每晚 +'+shop.auto,56,y+39,16,'#ffe694',80);
+    text(s.continuous===true?'当班中':'每晚 +'+shop.auto,56,y+39,16,'#ffe694',80);
   }
   function showWorkGuide(){
     return !modal&&s.stage==='making'&&!game.craft(s).learned;
@@ -38,6 +42,15 @@
     return shop.hire===contractId?shop.canHire:contractId===shop.action&&(shop.canBuy||shop.canUpgrade);
   }
   function counterAction(id){
+    if(id==='dContractCollect'&&s.continuous===true&&modal==='contract'&&s.stage==='crafts'){
+      const a=shopNow(),key=contractId,hire=key===a.hire;
+      const short=(hire?a.hireCost:a.cost)+a.reserve-s.cash;
+      if((!hire||a.hireName)&&short>0&&game.guild(s,Date.now()).amount>=short){
+        modal='';act('back');act('collect');manual=false;frameSite(a.id,true);act(a.id);
+        if(s.stage==='crafts'&&s.business.site===a.id){contractId=key;modal='contract';}
+      }
+      guard=now()+320;nextFrame();return true;
+    }
     if(s.stage!=='crafts'||modal)return false;
     const shop=shopNow();
     if(id==='manageShop'&&shop.owned){
@@ -95,12 +108,15 @@
     rounded(0,header,W,desk,0,grad(header,desk,'#56200319','#3111027a'));
     line([[0,header],[390,header]],gold,3);
     const opening=shop.id==='bun'&&owned&&!s.milestones.breakfast;
+    const firstTea=s.continuous===true&&shop.id==='tea'&&owned&&!s.milestones.ownSites.includes(shop.id);
     const plan=!opening&&savingsPlan(),saving=shop.open&&plan?.gap>0;
     const ready=plan?.gap===0&&plan.site===shop.id&&
       (plan.aim===shop.hire?shop.canHire:plan.aim===shop.action&&shop.canBuy);
-    const lineTitle=saving?plan.label+' · 还差 '+plan.gap:ready?plan.label+' · 钱够了':opening?'第一单 · 选份早餐':o?o.port+' · '+o.name:owned?'点成品开工':shop.open?'可以先代工':shop.eligible?'接手后开工':'先看看手艺';
+    const lineTitle=saving?plan.label+' · 还差 '+plan.gap:ready?plan.label+' · 钱够了':opening?'第一单 · 选份早餐':firstTea?'自营首单 · 任选一份':o?o.port+' · '+o.name:owned?'点成品开工':shop.open?'可以先代工':shop.eligible?'接手后开工':'先看看手艺';
     const planHire=staffPlan(shop,guild);
-    if(planHire){
+    if(s.continuous&&o){
+      sign(195,header+2,255,36,o.port+'船单 · '+o.name,17,rust);
+    }else if(planHire){
       rounded(0,header-17,W,35,0,'#153d32');
       text(planHire.text,195,header,18,paper);
     }else sign(195,header+2,o||saving||ready?229:173,36,lineTitle,17,o?rust:green);
@@ -114,6 +130,9 @@
       const held=pressed?.id===work.id,y=start+(span-47)*.52+(held?4:0);
       const order=o?.job===work.id,featured=fit?.hand&&fit.featured===work.id;
       const selected=order||featured||held;
+      if(order&&s.continuous){
+        rounded(x-pitch/2+3,start+1,pitch-6,span-2,16,'#ffd35133','#ffdc76',2.3);
+      }
       if(selected)glow(x,y,d*(.9+.07*waver(285)),'#ffce5cde');
       shadow(x,y+d*.32,d);
       oval(x,y+d*.28,d*.5,d*.13,'#863f18','#fbd78f',1.5);
@@ -132,12 +151,12 @@
       if(mark)sign(x,start+9,58,22,mark,14,left>0?green:rust);
       target(shop.open?work.id:shop.eligible?'needShop':'rank',x-pitch/2+1,start,pitch-2,span);
     });
-    const hint=!shop.eligible?(shop.open?'代工赚钱 · 接手才算自营':game.rank(s).need):onDuty?'店员 · '+onDuty+'   全镇每分 +'+guild.rate:
+    const hint=!shop.eligible?(shop.open?'代工赚钱 · 接手才算自营':game.rank(s).need):onDuty?'店员 · '+onDuty+(s.continuous===true?'   本店每分 +'+fit.rate:'   全镇每分 +'+guild.rate):
       owned?shopHint(shop):
       shop.open?'可代工 · 自营每单 '+shop.nextEarn+' 起':'接手后每单赚 '+shop.nextEarn+' 起';
     const tip=ready?'点「'+(owned?'雇人':'买下'+shop.name)+'」看合约':o&&saving?o.port+' · '+o.name+' 已含奖励 '+o.bonus:
       saving?menu.some(w=>w.earn>=plan.gap)?'点「够了」的成品开工':'选份成品 · 看交货后还差多少':hint;
-    ticket(base+18,planHire||opening?hireTerms(shop):/^up[A-Z]/.test(fx?.id)&&age()<2100?levelCaption(shop.id,shop.level)+' · 每单多赚 10':o&&!saving&&!ready?'船单价已含奖励 '+o.bonus:tip,0);
+    ticket(base+18,s.continuous&&o?'选'+o.name+' · 已含船单加价 +'+o.bonus:planHire||opening?hireTerms(shop):/^up[A-Z]/.test(fx?.id)&&age()<2100?levelCaption(shop.id,shop.level)+(s.continuous===true?' · 扩建完成':' · 每单多赚 10'):o&&!saving&&!ready?'船单价已含奖励 '+o.bonus:tip,0);
     if(!shop.eligible){
       button('rank',32,H-73,326,61,'Lv.'+shop.requiredRank+' '+shop.requiredTitle+' 可接手  ›','jade',-1,18);
     }else if(!owned){
@@ -164,7 +183,8 @@
   function contractPage(){
     const shop=shopNow(),hire=shop.hire===contractId,upgrade=shop.owned&&!hire;
     if(!shop.eligible){rankPage();return;}
-    const cost=hire?shop.hireCost:shop.cost,ready=contractReady();
+    const cost=hire?shop.hireCost:shop.cost,ready=contractReady(),d=s.continuous===true;
+    const till=d&&!ready&&(!hire||shop.hireName)?game.guild(s,Date.now()).amount:0;
     const y=(H-456)*.5;
     parchment(y,456);
     const title=(hire?'雇店员':upgrade?'扩建':'买下')+' · '+shop.name;
@@ -186,41 +206,49 @@
       circle(274,y+121,34,'#ffefc6f5','#ffcf83',2);
       shopEmblem(shop.id,274,y+121,66);
     }
-    const help=hire?shop.hireName?'每晚自动 · '+shop.hireName:'先亲手交一单':upgrade?shop.level+' 级  →  '+(shop.level+1)+' 级':'开业 · '+shop.jobs.length+' 种工作';
+    const help=hire?shop.hireName?(d?'当班 · ':'每晚自动 · ')+shop.hireName:'先亲手交一单':upgrade?shop.level+' 级  →  '+(shop.level+1)+' 级':'开业 · '+shop.jobs.length+' 种工作';
     sign(195,y+185,194,33,help,16,'#95381d');
-    const gain=hire?shop.hireAuto:shop.nextEarn;
+    const quote=(hire&&shop.hireName&&(d||ready)||upgrade&&ready&&(d||shop.staff))?wagePlan(shop,hire):null;
+    const gain=hire?(d?quote?.gain:shop.hireAuto):shop.nextEarn;
     const breakfast=hire&&shop.id==='bun';
-    const label=breakfast&&ready?'每晚另收':hire?'每晚入账':upgrade?'扩建后每单起赚':'每单起赚';
+    const label=d&&hire?'每分钟多赚':breakfast&&ready?'每晚另收':hire?'每晚入账':upgrade?'扩建后每单起赚':'每单起赚';
     line([[195,y+220],[195,y+280]],'#dbbf8c',1.5);
     for(const [x,name,n,col] of [[115,hire?'雇佣费':upgrade?'扩建费':'店铺售价',cost,rust],[273,label,gain,green]]){
       text(name,x,y+231,16,ink,130);
-      type(n?money(n):'待教学',x,y+266,26,col,800,'num','center',136);
+      type(n?d&&hire&&x===273?'+'+n:money(n):'待教学',x,y+266,26,col,800,'num','center',136);
     }
-    const reason=breakfast&&ready?'雇后剩 '+(s.cash-cost)+' 金币，含周转金 '+shop.reserve:hire&&!shop.hireName?'做给顾客看一次，店员才会做':ready?'付款后还剩 '+money(s.cash-cost):
+    const reason=(breakfast||d&&hire)&&ready?'雇后剩 '+(s.cash-cost)+' 金币，含周转金 '+shop.reserve:hire&&!shop.hireName?'做给顾客看一次，店员才会做':ready?'付款后还剩 '+money(s.cash-cost):
       '还差 '+money(cost+shop.reserve-s.cash)+'  ·  留 '+money(shop.reserve)+' 周转';
     text(reason,195,y+309,18,green,301);
-    if(breakfast&&!ready){
+    if(breakfast&&!ready&&!d){
       text(hireTerms(shop),195,y+340,15,green,301);
-    }else if(ready&&(hire||upgrade&&shop.staff)){
+    }else if(quote){
       rounded(42,y+324,306,32,13,'#184e41','#dbad66',1.3);
-      text(wagePlan(shop,hire),195,y+340,breakfast?16:17,'#ffe694',293);
+      text(quote.label,195,y+340,d||breakfast?16:17,'#ffe694',293);
+    }else if(d){
+      const hint=hire?hireTerms(shop):upgrade?'攒够周转金再扩建':
+        shop.open?'可先代工，买店后的首单才算开张':'买店后，亲手交一单开张';
+      text(hint,195,y+340,16,green,312);
     }else text(hire?'只学已交付的活，每晚自动交货':ready?upgrade?shop.level===1?'多一个设备位 · 两台都能升到二级':'设备可升到三级 · 店员收入提高':shop.id==='bun'?'亲手卖出一份早餐，店铺开始赚钱':'学会一件活，就能花钱请人做':'茶馆、照相馆和玩具铺都能代工',195,y+339,14,'#7b5034',306);
     if(ready){
       button('resume',39,y+370,120,54,'再想想','beige',-1,17);
       button('signContract',169,y+370,182,54,(hire?'雇人':upgrade?'扩建':'买店')+' −'+money(cost),'gold',-1,18);
+    }else if(till>0&&s.cash<cost+shop.reserve&&s.cash+till>=cost+shop.reserve){
+      button('resume',39,y+370,120,54,'再想想','beige',-1,17);
+      button('dContractCollect',169,y+370,182,54,'收账 +'+till,'gold',-1,18);
     }else button('resume',67,y+370,256,54,'知道了','jade',-1,18);
   }
   function rosterPage(){
     const shop=shopNow(),count=shop.jobs.length,h=226+count*76,y=(H-h)*.5;
     parchment(y,h);
     sign(195,y+17,206,44,shop.name+' · 派活',19);
-    text('每晚交一单 · 点成品换工作',195,y+79,16,green);
+    text(s.continuous===true?'换工种不改变本店每分钟收入':'每晚交一单 · 点成品换工作',195,y+79,16,green);
     shop.jobs.forEach((j,i)=>{
       const cy=y+134+76*i,active=shop.staff===j.id;
       rounded(38,cy-34,314,68,13,active?'#184e41':'#fff8e1','#d9b878',1);
       workArt(j.id,79,cy,61);
       text(j.name,126,cy,17,active?paper:ink,84,'left');
-      text(j.learned?'每晚 +'+j.auto:'还没学会',251,cy,15,active?gold:'#785027',90);
+      text(j.learned?s.continuous===true?active?'当班中':'可改派':'每晚 +'+j.auto:'还没学会',251,cy,15,active?gold:'#785027',90);
       if(active)check(327,cy,11);
       else if(j.learned){target(j.assign,39,cy-34,312,68);text('›',329,cy,22,green);}
     });

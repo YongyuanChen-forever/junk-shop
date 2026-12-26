@@ -1,10 +1,11 @@
   // Views only. Determine affordability with wallet cash, never uncollected income.
   const staffTitle='给早餐店找位店员';
   const hireTerms=a=>'雇人花 '+a.hireCost+'，钱包里还得留 '+a.reserve;
-  const bunRate=state=>game.guild(state).sites.find(b=>b.id==='bun').rate;
+  const storeRate=(id,state=s)=>game.guild(state).sites.find(b=>b.id===id)?.rate||0;
+  const bunRate=state=>storeRate('bun',state);
   function staffPlan(a,g){
     if(a?.id!=='bun'||!a.owned||a.staff||!a.hireName||!s.milestones.breakfast||
-      s.day!==1||appointment()||g.order||savingsPlan()?.site==='tea')return;
+      s.continuous!==true&&(s.day!==1||appointment()||g.order||savingsPlan()?.site==='tea'))return;
     const gap=Math.max(0,a.hireCost+a.reserve-s.cash);
     if(!gap&&!a.canHire)return;
     const take=gap&&g.amount>=gap;
@@ -14,6 +15,7 @@
   }
   function hireDestination(map){
     if(game.watchDeal(map).available)return 'watchView';
+    if(map.continuous===true)return 'roadBook';
     return game.choices.some(k=>game.step(map,k,map.guild.last)!==map)?'stall':'roadBook';
   }
   function shiftAction(id){
@@ -48,7 +50,7 @@
     portrait(staffFace(a.id),40,y+34,53);
     text(staffTitle,76,y+21,19,green,174,'left');
     text(service.w.name+' +'+fx.row.got,374,y+21,17,rust,119,'right');
-    text('店员每晚交一单，自动收入也会提高',76,y+47,15,ink,300,'left');
+    text(s.continuous===true?'店员持续看店，离店后仍能攒店款':'店员每晚交一单，自动收入也会提高',76,y+47,15,ink,300,'left');
     line([[17,y+63],[373,y+63]],'#bb874173',1);
     text(p.text,18,y+82,18,rust,203,'left');
     text(hireTerms(a),18,y+106,14,ink,204,'left');
@@ -71,10 +73,10 @@
     portrait(staffFace('bun'),54,y+53,74);
     text('早餐店有人照看了',102,y+28,22,green,260,'left');
     text('自动收入 '+v.before+' → '+v.after+' 金币／分钟',102,y+63,18,rust,274,'left');
-    text('回小镇，点右上角「收账」 · 每晚另收 '+a.auto+' 金币',195,y+100,16,ink,348);
+    text(s.continuous===true?'回小镇，点右上角「收账」领店款':'回小镇，点右上角「收账」 · 每晚另收 '+a.auto+' 金币',195,y+100,16,ink,348);
     line([[20,y+119],[370,y+119]],'#bb874173',1);
     const old=v.to!=='roadBook';
-    text(v.to==='watchView'?'旧铺有老表等你估价':old?'旧铺可接街坊委托':'看看下一件生意',195,y+141,16,green,330);
+    text(v.to==='watchView'?'旧铺有老表等你估价':old?'旧铺可接街坊委托':s.continuous===true?'老表已成交，看看下一件生意':'看看下一件生意',195,y+141,16,green,330);
     button('hireContinue',15,y+162,157,56,'继续做早餐','beige',-1,18);
     button('hireVisit',183,y+162,192,56,old?'回旧铺看货':'看下一步','gold',-1,19);
   }

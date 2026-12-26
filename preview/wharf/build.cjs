@@ -1,8 +1,8 @@
 'use strict';
 // Offline browser preview only. Retain the immutable V7 engine, music and painter credits.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const root=path.resolve(__dirname,'../..'),out=path.join(root,'artifacts/step1');
-const name='我的破烂小店-自动交付.html',manifest=[];
+const root=path.resolve(__dirname,'../..'),out=path.join(root,'artifacts/v101');
+const name='我的破烂小店-V10.1.html',manifest=[];
 const hash=(data,enc='hex')=>crypto.createHash('sha256').update(data).digest(enc);
 const record=(p,data)=>manifest.push({file:path.relative(root,p).replaceAll('\\','/'),bytes:data.length,sha256:hash(data)});
 function load(name){
@@ -37,7 +37,7 @@ const play=script('play').replace('  // SPRING_PAINTER',()=>script('../spring/pa
   .replace('  // WHARF_SCENES',()=>script('voyage'))
   .replace('  // MARKET_SCENES',()=>script('market-scenes'))
   .replace('  // DISTRICTS',()=>script('world'))
-  .replace('  // GROWTH_UI',()=>['walkers','fleet','cart','daylight','opening','wish-art','wishes','road','bloom','handover','staffing','service','watch','living','growth','themes','floor','shop-ui','dispatch','freight-ui','convoy-ui','league-ui'].map(script).join('\n'))
+  .replace('  // GROWTH_UI',()=>['walkers','fleet','cart','daylight','opening','wish-art','wishes','road','bloom','handover','staffing','d10','service','watch','living','growth','themes','floor','shop-ui','dispatch','freight-ui','convoy-ui','league-ui'].map(script).join('\n'))
   .replace('  // GUILD_UI',()=>script('guild-ui')+'\n'+script('route-ui'))
   .replace('  // RANKS_UI',()=>script('rank-ui'))
   .replace('  // COUNTERS',()=>script('counters'))
@@ -54,5 +54,5 @@ const pins=[],tags=scripts.map(source=>{
 const html=load('index.html').toString('utf8').replace('HASHES',()=>pins.join(' ')).replace('<!--BUNDLE-->',()=>tags.join('\n'));
 fs.mkdirSync(out,{recursive:true});
 const file=path.join(out,name);fs.writeFileSync(file,html);record(file,Buffer.from(html));
-fs.writeFileSync(path.join(out,'manifest.json'),JSON.stringify({type:'offline-step1',manifest},null,2));
+fs.writeFileSync(path.join(out,'manifest.json'),JSON.stringify({type:'offline-v101',manifest},null,2));
 console.log(manifest.at(-1));

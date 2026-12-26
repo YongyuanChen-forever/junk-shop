@@ -14,7 +14,7 @@
     if(t>2240){promotion=null;return;}
     if(s.stage!=='map'||quiet)return;
     const r=game.rank(s),y=topEdge+34;
-    if(s.day===1&&!s.milestones.breakfast){
+    if((s.continuous===true||s.day===1)&&!s.milestones.breakfast){
       rounded(83,53,224,28,12,'#11372f');
       text('晋升 Lv.'+r.level+'  '+r.title,195,67,16,gold,190);
       return;
@@ -35,6 +35,11 @@
   function rankGoal(r){
     const p=r.progress;
     if(!expanded()||s.stage!=='map')return '';
+    if(s.continuous===true){
+      if(r.missing==='route')return 'route';
+      const goal=rankTarget(),site=goal.targetSite||goal.site;
+      return site&&game.businessSites.includes(site)?site:'';
+    }
     if(r.level===2)return 'bun';
     if(r.level===3&&p.ownJobs.length<2)return 'bun';
     if(r.level===4&&!p.employeeIncome&&!game.eastIncome(s))return p.ownSites[0];
@@ -47,7 +52,8 @@
     else if(id==='rankGoal'){
       const site=rankGoal(game.rank(s));
       modal='';
-      if(site){manual=false;frameSite(site);}
+      if(site==='route')dOpen(rankTarget());
+      else if(site){manual=false;frameSite(site);}
     }else if(modal==='earnings'&&id==='resume')modal='book';
     else return false;
     guard=now()+230;music.cue('tap');nextFrame();return true;
@@ -64,7 +70,7 @@
     }
     const max=!r.nextTitle,goal=rankGoal(r);
     text(max?'河街七枚印  ·  已集齐':'下一步  ·  '+r.nextTitle,195,y+129,17,rust);
-    type(r.need||(s.empire.ending?'早市又开张了':'一起筹备河街早市'),195,y+161,22,green,700,'kai','center',312);
+    type(r.need||(s.continuous===true?'持续经营河街产业':s.empire.ending?'早市又开张了':'一起筹备河街早市'),195,y+161,22,green,700,'kai','center',312);
     const sites=max?s.business.owned.slice(-2):r.nextSites;
     sites.forEach((site,i)=>{
       const x=sites.length===1?195:118+i*154,w=sites.length===1?260:145;
@@ -72,23 +78,25 @@
       storefrontArt(site,x-w/2,y+195,w,104);ctx.restore();
       sign(x,y+292,107,34,landmarks[site],17);
     });
-    text(max?'自营 '+s.business.owned.length+' 家  ·  每晚 +'+game.eastIncome(s):'晋升后可接手  ·  用店里的收入买铺子',195,y+337,15,'#724529',303);
+    text(max?s.continuous===true?'开张 '+s.milestones.ownSites.length+' 家 · 全镇每分 +'+game.guild(s).rate:'自营 '+s.business.owned.length+' 家  ·  每晚 +'+game.eastIncome(s):'晋升后可接手  ·  用店里的收入买铺子',195,y+337,15,'#724529',303);
     if(goal){
       button('resume',38,y+370,111,55,'收起','beige',-1,17);
-      button('rankGoal',160,y+370,192,55,'去'+landmarks[goal]+'  ›','jade',-1,18);
+      button('rankGoal',160,y+370,192,55,goal==='route'?(rankTarget().aim==='post'?'去派掌柜  ›':'去看商路  ›'):'去'+landmarks[goal]+'  ›','jade',-1,18);
     }else button('resume',71,y+370,248,55,'继续经营','jade',-1,19);
   }
   function stallPage(){
-    const jobs=[['staff','擦表',(...p)=>item(5,...p)],['store','配货',(...p)=>tool(4,...p)]];
+    const jobs=[['staff','擦表',(...p)=>item(5,...p)],['store','配货',(...p)=>tool(4,...p)]]
+      .filter(([id])=>s.continuous!==true||game.step(s,id,s.guild.last)!==s);
     const offer=game.watchDeal(s);
-    if(offer.available||offer.settled)jobs.push(['watchView',offer.settled?'今日表单':offer.inspected?'继续估价':'老表估价',watchStamp]);
-    if(s.job)jobs.push(['swap','换岗',(...p)=>portrait(1,...p)]);
-    if(s.day>14)jobs.push(['rehang','换牌',(...p)=>tool(8,...p)]);
-    if(s.day<5&&s.count>=4&&!s.night)jobs.push(['night','夜拍',(...p)=>tool(7,...p)]);
-    if(game.canNight(s))jobs.push(['nightOrder','备茶点 +40',(...p)=>goods(1,...p)]);
-    const h=Math.ceil(jobs.length/2)*128+172,y=(H-h)/2;
+    if(offer.available||offer.settled)jobs.push(['watchView',offer.settled?s.continuous===true?'上笔寄卖':'今日表单':offer.inspected?'继续估价':'老表估价',watchStamp]);
+    if(s.continuous!==true&&s.job)jobs.push(['swap','换岗',(...p)=>portrait(1,...p)]);
+    if(s.continuous!==true&&s.day>14)jobs.push(['rehang','换牌',(...p)=>tool(8,...p)]);
+    if(s.continuous!==true&&s.day<5&&s.count>=4&&!s.night)jobs.push(['night','夜拍',(...p)=>tool(7,...p)]);
+    if(s.continuous!==true&&game.canNight(s))jobs.push(['nightOrder','备茶点 +40',(...p)=>goods(1,...p)]);
+    const h=Math.max(1,Math.ceil(jobs.length/2))*128+172,y=(H-h)/2;
     parchment(y,h);
     sign(195,y+20,205,48,'我的破烂小店',21);
+    if(!jobs.length)text('自营早餐交首单后可接老表',195,y+135,18,green,315);
     jobs.forEach(([id,t,art],i)=>{
       const cx=jobs.length%2&&i===jobs.length-1?195:i%2?271:119,cy=y+109+Math.floor(i/2)*128;
       shadow(cx,cy+26,85);
@@ -100,13 +108,13 @@
   function earningsPage(){
     const rows=s.business.owned.map(n=>game.business(s,n)).filter(shop=>shop.staff);
     const h=174+rows.length*46,y=(H-h)/2;
-    parchment(y,h);sign(195,y+18,238,48,'每晚入账  +'+game.eastIncome(s),21);
+    parchment(y,h);sign(195,y+18,238,48,s.continuous===true?'当班店铺 · 每分钟':'每晚入账  +'+game.eastIncome(s),21);
     rows.forEach((shop,i)=>{
       const cy=y+85+i*46;
       workArt(shop.staff,65,cy,43);
       text(shop.name,95,cy,16,green,92,'left');
       text(shop.staffName,228,cy,15,ink,89);
-      text('+'+shop.auto,338,cy,17,rust,60,'right');
+      text('+'+(s.continuous===true?storeRate(shop.id):shop.auto),338,cy,17,rust,60,'right');
     });
     button('resume',73,y+h-81,244,55,'回账本','jade',-1,18);
   }

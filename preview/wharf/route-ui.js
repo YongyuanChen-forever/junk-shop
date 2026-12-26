@@ -1,9 +1,84 @@
+  function firstQuote(g){
+    const line=g.routes[g.completed],person=g.people[captain],offer=g.offers[captain];
+    const reserve=game.business(s,person.site||guildSite||'bun').reserve;
+    const left=s.cash-line.fee,short=Math.max(0,reserve-left);
+    const alternate=g.offers.findIndex(o=>o.ready);
+    let id='route'+captain,label='看合约 · '+line.fee+' 金币',hint='付后剩 '+left+' · 至少留 '+reserve+' 周转';
+    if(!offer.ready){
+      hint=offer.reason;
+      if(alternate>=0){
+        id='captain'+alternate;label='改选'+g.people[alternate].name;
+      }else if(!person.unlocked){
+        const available=firstMentor(g);
+        id=available>=0?'captain'+available:'routeOpen';
+        label=available>=0?'换可用掌柜':'去开张';
+      }else if(!person.site){
+        id='partners';label='去派驻';
+      }else if(s.milestones.ownSites.length<line.stores){
+        id='routeOpen';label='去开张';
+      }else if(offer.power<line.need){
+        id='partners';label='提升能力';
+      }else if(short){
+        id=g.amount>=short?'routeCollect':'routeEarn';
+        label=id==='routeCollect'?'收账 +'+g.amount:'去'+ownerName(person.site)+'接单';
+        hint='还差 '+short+' · 至少留 '+reserve+' 周转';
+      }
+    }
+    return {line,person,offer,reserve,left,short,id,label,hint};
+  }
+  function firstInvestment(g,base){
+    const {line,person,offer,reserve,left,id,label,hint}=firstQuote(g);
+    type('开通'+line.name,23,base+25,21,green,700,'kai','left',210);
+    text('需能力 '+line.need,364,base+25,16,rust,112,'right');
+    if(g.people.length>3){
+      text('换人 ›',218,base+24,15,green,58);target('swapTeam',181,base,76,50);
+    }
+    g.people.forEach((p,i)=>{
+      if(Math.floor(i/3)!==Math.floor(captain/3))return;
+      const x=75+i%3*120,y=base+95,on=i===captain;
+      rounded(x-55,y-43,110,91,14,on?'#ffe0a2':'#fffae8',on?rust:'#dbb277',on?2:1);
+      ctx.save();if(!p.unlocked)ctx.globalAlpha=.55;
+      chiefPortrait(i,x-28,y-12,43);ctx.restore();
+      text(p.name,x+21,y-18,15,on?rust:green,61);
+      text(p.site?'能力 '+g.offers[i].power:p.unlocked?'待命':'未加入',x+21,y+2,14,ink,62);
+      text(p.site?ownerName(p.site):p.unlocked?'尚未派驻':p.need,x,y+30,14,green,98);
+      if(on)check(x-38,y-35,10);
+      target('captain'+i,x-55,y-43,110,91);
+    });
+    rounded(17,base+154,356,84,14,green,'#d1a85c',1.5);
+    lineDivider();
+    text('全镇每分钟',107,base+175,15,paper);
+    text(g.rate+' → '+(g.rate+offer.gain),107,base+210,23,gold,150);
+    text('船单一次加价',282,base+175,15,paper);
+    text('+'+line.shipBonus+' 金币',282,base+210,22,gold,146);
+    text('开通花 '+line.fee+' · 钱包 '+s.cash+(left>=0?' · 付后剩 '+left:''),195,base+259,16,green,346);
+    const ready=offer.ready;
+    text(ready?'周转金至少留 '+reserve:hint,195,base+281,15,ready?ink:rust,351);
+    button('guildBack',16,H-61,115,51,'回小镇','beige',-1,17);
+    button(id,140,H-61,234,51,label,ready?'gold':'jade',-1,18);
+    function lineDivider(){rounded(194,base+165,1,63,0,'#ffecac75');}
+  }
+  function firstTicket(g,base){
+    const o=g.order,a=game.business(s,o.site),job=a.jobs.find(w=>w.id===o.job);
+    type(o.port+' · 首张船单',195,base+29,21,green,700,'kai','center',340);
+    rounded(20,base+55,350,107,16,'#ffedcb','#be8745',1.5);
+    circle(76,base+108,43,'#e6c48e','#fffcde',2);
+    workArt(o.job,76,base+108,89);
+    text(a.name+' · '+o.name,135,base+82,19,green,214,'left');
+    text('交货收 '+job.earn+' 金币',135,base+111,18,rust,216,'left');
+    text('已含船单加价 +'+o.bonus,135,base+139,15,ink,214,'left');
+    text(g.pending>1?'另有 '+(g.pending-1)+' 单排队 · 先做这一单':'进店选这道手作，做好自动交给顾客',195,base+185,15,ink,348);
+    button(g.routes[g.completed]?'nextPort':'guildBack',16,H-70,125,55,g.routes[g.completed]?'看下一站':'回小镇','beige',-1,17);
+    button('shipNow',150,H-70,224,55,'去做船单  ›','gold',-1,20);
+  }
   // Each stop is a bend in the same path the boat follows.
   function routePage(g){
     const n=g.completed,next=g.routes[n],offer=g.offers[captain],person=g.people[captain];
     const recent=n>0&&/^route[0-5]$/.test(fx?.id),t=recent?age():10000;
     const progress=n-1+ease(clamp(t/1250)),tick=quiet?0:stamp*.002;
-    const order=g.order,base=H-279,start=base-34,step=(start-(order?181:134))/g.routes.length;
+    const order=g.order,invest=s.continuous&&!n&&next;
+    const ticket=s.continuous&&order&&!anotherPort&&!firstSaleDone();
+    const base=H-(invest?360:279),start=base-34,step=(start-(order&&!ticket?181:134))/g.routes.length;
     const mid=u=>195+23*Math.sin(u*1.18-.6),side=i=>i%2?1:-1;
     const pos=u=>[mid(u)-37*Math.cos(Math.PI*u),start-step*u];
     const edge='#633421',bright='#ffdf8d';
@@ -111,7 +186,7 @@
     const notice=recent&&(quiet||t<1420)?g.routes[n-1].name+'通航！':n+' / '+g.routes.length+' 站';
     text(notice+'    商路 +'+g.bonus+'%    每分 '+g.rate,138,67,15,bright,253);
     token(289,67,9);type(s.cash,335,67,16,paper,700,'num','center',66);
-    if(order&&t>=1250){
+    if(!ticket&&order&&t>=1250){
       const enter=ease(clamp((t-1250)/170));
       trans(0,116-11*(1-enter)+(pressed?.id==='cargo'?2:0),0,()=>{
         ctx.globalAlpha=enter;
@@ -130,6 +205,8 @@
 
     shade(6,-3,()=>rounded(-1,base,W+2,H-base+24,22,grad(base,H-base,'#fff9e5','#f7e5c3')));
     for(let i=0;i<4;i++)for(const x of [0,W])wave(x,H+8-i*17,40,'#cd93503a');
+    if(invest)return firstInvestment(g,base);
+    if(ticket)return firstTicket(g,base);
     if(!next){
       sign(195,base+18,198,44,'八站全线通航',22,rust);
       for(let i=0;i<3;i++)portrait(i,195+(i-1)*83,base+96,73);

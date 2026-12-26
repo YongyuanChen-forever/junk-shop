@@ -1,7 +1,7 @@
   // First-week wishes are a view of the recorded campaign. No new currency or claim event.
   let leaf=1,litAt=-Infinity;
   const lamps=()=>Math.min(7,s.day-1+(s.done?1:0));
-  const shortWeek=()=>s.day<=7&&s.milestones.breakfast&&!s.guild.completed&&!s.guild.freight&&!s.guild.fleet&&!s.guild.league;
+  const shortWeek=()=>!s.continuous&&s.day<=7&&s.milestones.breakfast&&!s.guild.completed&&!s.guild.freight&&!s.guild.fleet&&!s.guild.league;
   const wishNames=['','开市曲','茶馆回礼','小满上工','消暑摊','夜船鉴宝','布置灯会','河街合影'];
   const wishFaces=[0,0,0,1,5,4,2,0];
   function wishWords(n){
@@ -95,6 +95,7 @@
     return true;
   }
   function wishDispatch(id){
+    if(s.continuous)return false;
     if(id==='wishHome'||id==='wishBun'){
       modal='';manual=false;frameSite('bun',id==='wishBun');
       if(id==='wishBun'){
