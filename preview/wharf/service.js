@@ -118,6 +118,7 @@
     return false;
   }
   function receiptScene(){
+    if(bunAtDesk())return bunRoom();
     if(service.story)return storyReceipt(service.story);
     const {w}=service,layout=workLayout(),{lip}=layout,t=age();
     const a=game.business(s,w.site),next=nextGuest(a).job,plan=counterPlan();

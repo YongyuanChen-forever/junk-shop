@@ -698,7 +698,9 @@
   function workScene(){
     const w=game.craft(s),ready=s.stage==='customer',layout=workLayout();
     const {y,d,lip,top}=layout;
-    workStall(w,layout,ready);
+    const inBakery=s.continuous&&w.site==='bun';
+    if(inBakery)bunWork(w,layout,ready);
+    else workStall(w,layout,ready);
     const prep=w.site==='bun'&&w.picked.length;
     if(ready){
       const t=age(),fly=parcel?.fly??finishTime(w)+350;
@@ -713,11 +715,12 @@
         shadow(x,foot,size*.78);
         for(let i=0;i<4;i++)star(x+size*.49*(i%2?1:-1),b+size*(i*.16-.24),6+waver(310+i*80)*3);
         ctx.restore();
-        if(p)passWork(w,pose,lip,p);
+        if(p&&inBakery)bunDelivery(w,pose,p);
+        else if(p)passWork(w,pose,lip,p);
         else serveWork(w,x,b,size,egg||tea?1:ease(clamp(1+(t-end)/360)));
       }
       rounded(0,top,W,83,21,grad(top,78,paper,'#f5dfb5'),'#b8753d',1.3);
-      text('正在交给'+guestName(w),195,H-38,19,green);
+      text('正在交给'+(inBakery?(s.milestones.breakfast?'客人':'周师傅'):guestName(w)),195,H-38,19,green);
       return;
     }
     if(!prep)shadow(195,y+d*.373,d*.88);

@@ -841,6 +841,7 @@
     else if(modal==='rank')rankPage();
     else if(modal==='stall')stallPage();
     else if(modal==='earnings')earningsPage();
+    else if(modal==='bunTools'||modal==='bunQuote')bunSheet();
     else if(modal==='contract')contractPage();
     else if(modal==='roster')rosterPage();
     else if(modal==='watchView')watchView();
@@ -854,7 +855,7 @@
       const [x,y]=pointOf('bun');
       glow(x,y,91,'#ffea848e');giftIcon(game.gift(s).source,pressed.x,pressed.y,71);
     }
-    if(!service&&!modal&&!locked&&!promenade){storySound();animateGuide();showPromotion();}
+    if(!service&&!modal&&!locked&&!promenade&&!bunAtDesk()){storySound();animateGuide();showPromotion();}
     if(diskError||locked&&!modal)sign(195,92,298,36,locked?'只读试玩 · 保留原记录':'进度未保存，下次操作时重试',14,'#973719');
   }
   // Coalesce movement only. A release still changes the order and paints immediately.
@@ -886,7 +887,7 @@
   function nextFrame(){
     movePending=false;
     cancelAnimationFrame(raf);render();
-    const live=(s.stage==='map'||s.stage==='crafts'&&s.business.site==='bun'&&!s.business.staff.bun)&&s.milestones.ownSites.length>0;
+    const live=bunAtDesk()||(s.stage==='map'||s.stage==='crafts'&&s.business.site==='bun'&&!s.business.staff.bun)&&s.milestones.ownSites.length>0;
     const moneyView=s.continuous&&['road','dLedger','contract','book','watchView','routes','guild'].includes(modal);
     const loop=moneyView||(!quiet||live)&&(!modal||modal==='watchView'&&!quiet||modal==='convoy'||modal==='freight'||modal==='equipment'||chamberOpen()||modal==='facade'||modal==='fleet'||modal==='guild'||modal==='routes'||modal==='photo'||modal==='memory'||modal==='voyagePhoto'||modal==='marketPhoto')&&(age()<1450||
       (['buy','choose','sort','teaRoom','pot','job','shelf','project','install',
@@ -925,7 +926,7 @@
     finally{syncParcel();}
   }
   function applyAction(id){
-    if(deskAction(id)||shiftAction(id)||serviceAction(id))return;
+    if(bunAction(id)||deskAction(id)||shiftAction(id)||serviceAction(id))return;
     if(roadAction(id)||watchAction(id)||wishDispatch(id)||openingAction(id)||firstShopAction(id)||lifeAction(id)||convoyAction(id)||freightAction(id)||equipmentAction(id)||chamberAction(id)||growthAction(id)||guildAction(id)||rankAction(id)||worldAction(id)||counterAction(id))return;
     const contractFromMap=id==='offerShop'&&s.stage==='map'&&focus;
     if(contractFromMap)id=focus;
@@ -993,7 +994,7 @@
         signal:'fix',hang:'fix',windSale:'sell',windWindow:'fix',shift1:'staff',shift2:'store'};
       music.cue(id==='wipe'&&!s.log.length||s.stage==='eastStory'&&s.empire.ending?'fix':cue[id]||tradeCue(before,id)||id);
     }
-    guard=now()+(id==='delegate'?1100:280);nextFrame();
+    guard=now()+(id==='delegate'?1100:id==='buyBun'||id==='hireBun'?555:280);nextFrame();
   }
   // Sample the whole stroke, including between sparse pointer events on older devices.
   function traceLights(p,xy){
@@ -1019,7 +1020,7 @@
     canvas.style.cursor=hit(xy)?'pointer':'default';
     if(!pressed||pressed.pid!==e.pointerId)return;
     const moved=pressed.drag||Math.hypot(xy[0]-pressed.from[0],xy[1]-pressed.from[1])>6;
-    if((modal==='contract'||modal==='guildSign')&&moved)pressed.drag=true;
+    if((modal==='contract'||modal==='guildSign'||modal==='bunQuote'||bunAtDesk()&&pressed.id!=='bunGift')&&moved)pressed.drag=true;
     if(modal==='watchView'&&pressed.id==='watchInspect'&&moved){
       pressed.drag=true;pressed.y=xy[1];nextFrame();return;
     }
@@ -1030,6 +1031,9 @@
       pressed.x=xy[0];pressed.y=xy[1];pressed.drag=true;nextFrame();return;
     }
     if(!modal&&moved&&((s.stage==='pot'&&/^pot[0-2]$/.test(pressed.id))||(s.stage==='sort'&&/^good[0-3]$/.test(pressed.id)))){
+      pressed.drag=true;pressed.x=xy[0];pressed.y=xy[1];paintMove();return;
+    }
+    if(!modal&&pressed.id==='bunGift'&&moved){
       pressed.drag=true;pressed.x=xy[0];pressed.y=xy[1];paintMove();return;
     }
     if(!modal&&moved&&((['fix','raw'].includes(pressed.id)&&introOrder()&&s.stage==='choose')||
@@ -1058,7 +1062,14 @@
       if(Math.hypot(p.x-p.from[0],p.y-p.from[1])>6)p.drag=true;
     }
     pressed=null;
-    if(p.goal!==dTouchKey(p.id)||((modal==='contract'||modal==='guildSign')&&(p.drag||Math.hypot(release[0]-p.from[0],release[1]-p.from[1])>10))){nextFrame();return;}
+    if(p.goal!==dTouchKey(p.id)||((modal==='contract'||modal==='guildSign'||modal==='bunQuote'||bunAtDesk()&&p.id!=='bunGift')&&(p.drag||Math.hypot(release[0]-p.from[0],release[1]-p.from[1])>10))){nextFrame();return;}
+    if(!modal&&p.id==='bunGift'){
+      const moved=p.drag||Math.hypot(release[0]-p.from[0],release[1]-p.from[1])>8;
+      if(moved&&to==='bunHook')hangAtCounter(release);
+      else if(!moved&&to===p.id)act(p.id);
+      else nextFrame();
+      return;
+    }
     if(modal==='watchView'&&p.id==='watchInspect'&&p.drag&&p.from[1]-p.y>26){act(p.id);return;}
     if(modal==='guild'&&p.drag&&/^person[0-5]$/.test(p.id)){
       if(to==='guildDrop'){

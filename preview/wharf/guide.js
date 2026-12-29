@@ -65,7 +65,7 @@
       if(id==='sail'||id==='ring')return move(a(id),aim(id,0,65));
       return tap(a(id));
     }
-    if(st==='buy')return tap(aim('item',0,-11));
+    if(st==='buy')return tap(aim('item',0,-11)||a('buy'));
     if(st==='clean'||st==='assistWipe'){
       const id=st==='clean'?'item':'cloth';
       return move(aim(id,-72,-10),aim(id,72,-10));

@@ -4,7 +4,7 @@
   let cleaned=0,inspection=false,tryAt=-10000,spareAt=-10000;
   const giftText=id=>{
     const g=game.giftTerms(id);
-    return g.hand?'亲做每单 +'+g.hand:'自动每分 +'+g.rate;
+    return !g?'':g.hand?'手作每单 +'+g.hand:'自动每分 +'+g.rate;
   };
   function firstHeader(){
     const map=s.stage==='map',back=!map&&game.canReturn(s);
@@ -86,6 +86,7 @@
   function openingAction(id){
     if(modal||!introOrder())return false;
     if(id==='spare'){spareAt=now();music.cue('tap');nextFrame();return true;}
+    if(id==='back'&&s.continuous&&game.canReturn(s)&&last())service={story:last(),reselect:true};
     if(id==='item'&&s.stage==='choose'){
       inspection=!inspection;tryAt=now();guideStarted=tryAt;music.cue('tap');nextFrame();return true;
     }
@@ -101,11 +102,17 @@
   // never approve either of the two decisions involving the last part.
   function openingRelease(p,to,release){
     const st=s.stage,id=p.id;
+    if(st==='map'&&service?.story&&id==='spare'){
+      // Dropping the spare on unowned goods may open a quote, never a repair.
+      if(p.drag&&['camera','robot'].includes(to))act(to);
+      else openingAction(id);
+      return true;
+    }
     if(!['buy','choose','sell'].includes(st)||!['item','buyer','buy','fix','raw'].includes(id))return false;
     const rise=p.from[1]-release[1];
     const tap=id===to&&!p.drag&&Math.hypot(release[0]-p.from[0],rise)<12;
     if(st==='buy'){
-      if(tap&&(id==='item'||id==='buy'))act(id);
+      if(tap&&(id==='buy'||id==='item'&&s.order==='tea'))act(id);
       else nextFrame();
     }else if(p.drag&&rise>24&&to==='buyer'&&(id==='item'||id==='raw'&&st==='choose')){
       saleFrom=release;act(st==='choose'?'raw':'sell');
@@ -128,15 +135,14 @@
     }
     const id=s.order,last=s.opened.length===2;
     const part=game.giftTerms(id);
-    const raw=pressed?.drag&&['item','raw'].includes(pressed.id);
     const drag=pressed?.drag&&pressed.id==='fix';
     const demo=!pressed&&stamp-tryAt<2300;
-    const tip=drag?'拖到'+a.name+'上松手':raw?'拖到'+a.buyer+'手中松开':
+    const tip=drag?'拖到'+a.name+'上松手':
       demo?(inspection?'试一试：拖零件到旧货':'试一试：拖旧货给客人'):'剩 '+s.parts+' 枚零件 · 用掉可得'+part.name;
     sign(195,lip,280,35,tip,16);
     for(const repair of [false,true]){
       const left=repair?199:12,t=repair?'fix':'raw';
-      const selected=repair?drag||demo&&inspection:raw||demo&&!inspection;
+      const selected=repair?drag||demo&&inspection:demo&&!inspection;
       const y=H-63+(pressed?.id===t?2:0);
       shade(4,2,()=>rounded(left,y-49,179,101,15,selected?'#fff0c1':'#fff9e8',selected?'#ffbb46':'#b88847',selected?3:1.3));
       if(repair){
@@ -180,8 +186,8 @@
     const w=H-lip-124,dy=lip+w*.46;
     const size=radio?d:Math.min(s.order==='robot'?194:223,w*(s.order==='robot'?.65:.74));
     const targetY=lip+(choose?20:6);
-    target('item',58,targetY,274,H-123-targetY);
-    if(choose)openingChoice(a,lip);
+    if(!buy||radio)target('item',58,targetY,274,H-123-targetY);
+    if(choose&&!moving)openingChoice(a,lip);
     if(fixing){
       rounded(58,targetY,274,H-123-targetY,26,'#ffd35831','#ffdc74',3);
       glow(x,dy,size*.7,'#ffd785c9');
@@ -222,19 +228,18 @@
       const press=pressed?.id==='buy'||pressed?.id==='item';
       const v=H-57+(press?2:0);
       enamel(192,v-39,183,78,'gold',14);
-      text('收下',231,v,23,paper,58);
-      token(282,v,12);text(a.buy,327,v,27,paper,54);
+      token(217,v,12);text('付 '+a.buy+' 收下',300,v,23,paper,135);
       target('buy',192,H-96,183,78);
     }else if(clean){
       polishBand();
-    }else if(sell){
-      const reward=s.fixed&&game.giftTerms(s.order);
+    }else if(sell||choose&&moving){
+      const reward=sell&&s.fixed?game.giftTerms(s.order):null;
       rounded(17,H-94,356,76,18,green,'#f1d59b',1.5);
       if(reward){
         giftIcon(s.order,65,H-56,59);
         text('交货得'+reward.name,218,H-40,16,gold,248);
       }
-      text('上拖给'+a.buyer+' · 净赚 '+(price-a.buy),reward?218:195,H-(reward?72:56),20,paper,262);
+      text('上拖交货 · 净赚 '+(price-a.buy),reward?218:195,H-(reward?72:56),20,paper,262);
     }
     firstHeader();
   }

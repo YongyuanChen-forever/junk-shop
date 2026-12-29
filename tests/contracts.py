@@ -204,13 +204,13 @@ class Trial:
     def store(self,hire):
         self.enter('bun')
         key='hireBun' if hire else 'upBun'
-        if key not in self.ids() and 'counterTools' in self.ids():self.tap('counterTools')
+        if key not in self.ids():self.tap('bunTools' if 'bunTools' in self.ids() else 'counterTools')
         old=self.tap(key)
         assert SIGN in self.ids()
         self.photo(key)
         self.tap('resume')
         assert self.state()['events']==old['events']
-        if key not in self.ids() and 'counterTools' in self.ids():self.tap('counterTools')
+        if key not in self.ids():self.tap('bunTools' if 'bunTools' in self.ids() else 'counterTools')
         self.tap(key)
         self.abort()
         if self.width==390:self.suspend()

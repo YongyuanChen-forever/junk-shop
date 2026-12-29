@@ -125,6 +125,7 @@
     return dCache.growth;
   }
   function dTouchKey(id){
+    if(bunAtDesk()&&['staffOffer','bunCollect','serveGift','bunGift','bunHook'].includes(id))return bunIntent(id);
     if(id==='signContract'||id==='dContractCollect')return contractTouchKey(id);
     if(id==='guildSeal')return pactKey();
     if(id==='place')return [guildSite,captain,s.guild.posts.join(','),s.cash].join('/');

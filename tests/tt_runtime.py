@@ -206,6 +206,61 @@ def check(browser, code, slot, dims):
     a=snap('cargo')
     assert a['stage']=='crafts' and a['cash']==62 and not a['diskError']
     center('makeYoutiao')
+
+    # Replay only the documented v100 fixture prefix. From the unpurchased
+    # shop on, all interactions go through the bundled host touch bridge.
+    def counter_at(event):
+        n=slot['events'].index(event)+1
+        prefix=dict(slot,events=slot['events'][:n],times=slot['times'][:n])
+        return boot({KEY:json.dumps(prefix)})
+    a=counter_at('bun')
+    assert a['cash']==150 and a['stage']=='crafts'
+    if a['modal']!='contract':
+        snap('shutters')
+        tap('buyBun')
+    pt=center('signContract')
+    send('Start',pt);send('End',pt);send('Start',pt);send('End',pt)
+    a=snap('breakfast')
+    assert a['cash']==70 and a['stage']=='crafts'
+    tap('bunTools')
+    snap('management')
+    tap('resume')
+    tick(700)
+    a=counter_at('deliver')
+    assert a['cash']==110
+    tap('bun')
+    if state()['stage']=='map':tap('bun')
+    snap('gift')
+    interruption('bunGift')
+    tap('bunGift')
+    assert snap('quote')['modal']=='bunQuote'
+    pt=center('serveGift')
+    send('Start',pt);send('End',pt);send('Start',pt);send('End',pt)
+    a=snap('photo')
+    assert a['cash']==110 and json.loads(saved()[KEY])['events'][-1]=='hangGift'
+    center('makeBun')
+    n=slot['events'].index('hireBun')
+    a=boot({KEY:json.dumps(dict(slot,events=slot['events'][:n],times=slot['times'][:n]))})
+    assert snap('vacant')['cash']==158
+    tap('staffOffer')
+    assert snap('offer')['modal']=='contract'
+    interruption('signContract')
+    pt=center('signContract')
+    send('Start',pt);send('End',pt);send('Start',pt);send('End',pt)
+    tick(1005)
+    a=snap('shift')
+    assert a['cash']==58 and a['shopIncome']['rate']==30 and a['stage']=='crafts'
+    tick(2300)
+    assert snap('staff')['cash']==58
+    assert json.loads(saved()[KEY])['events'].count('hireBun')==1
+    # A returning shop with both roles must not lose its existing clerk.
+    managed=dict(slot,events=slot['events']+['place0:bun','bun'],
+                 times=slot['times']+[slot['times'][-1]]*2)
+    a=boot({KEY:json.dumps(managed)})
+    assert a['stage']=='crafts' and a['guild']['posts'][0]=='bun'
+    assert a['business']['staff']['bun']=='makeBun'
+    assert snap('managed')['shopIncome']['rate']==60
+    center('makeBun')
     page.context.close()
     return dict(width=w,height=h,safeTop=top,safeInset=inset,menuBottom=menu,
                 screens=rows,inputs=trace,errors=errors)

@@ -40,7 +40,7 @@ const play=script('play').replace('  // SPRING_PAINTER',()=>script('../spring/pa
   .replace('  // GROWTH_UI',()=>['walkers','fleet','cart','daylight','opening','wish-art','wishes','road','bloom','handover','staffing','d10','service','watch','living','growth','themes','floor','shop-ui','dispatch','freight-ui','convoy-ui','league-ui'].map(script).join('\n'))
   .replace('  // GUILD_UI',()=>script('guild-ui')+'\n'+script('route-ui'))
   .replace('  // RANKS_UI',()=>script('rank-ui'))
-  .replace('  // COUNTERS',()=>script('counters'))
+  .replace('  // COUNTERS',()=>script('counters')+'\n'+script('breakfast'))
   .replace('  // WORKBENCH',()=>script('workbench'))
   .replace('  // WAYFINDER',()=>script('guide'))
   .replace('  // BRIDGE_INPUT',()=>script('../bridge/input'));

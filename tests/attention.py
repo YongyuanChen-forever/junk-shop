@@ -41,7 +41,7 @@ def sales(edge,width,old=False):
         assert t.state()['stage']=='crafts'
         assert not any(key.startswith('rack') for key in t.ids())
         for i,key in enumerate(('makeBun','makeYoutiao')):
-            assert t.ids().count(key)==2 and t.tap(key)['stage']=='making'
+            assert t.ids().count(key)==1 and t.tap(key)['stage']=='making'
             assert t.state()['events'][-1]==key
             if not i:t.tap('back')
     else:
@@ -86,9 +86,9 @@ def post(edge,width):
     t.refresh()
     assert t.state()['cash']==62 and t.state()['rate']==57
     t.tap('dMain')
-    t.tap('counterTools')
+    t.tap('bunTools')
     assert 'manageShop' in t.ids()
-    t.tap('counterTools')
+    t.tap('resume')
     assert t.tap('makeYoutiao')['stage']=='making'
     t.page.context.close()
     return t.traces

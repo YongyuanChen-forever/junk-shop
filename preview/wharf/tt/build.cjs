@@ -108,7 +108,7 @@ let ui=read('../play.js')
   .replace('  // GROWTH_UI',()=>['walkers','fleet','cart','daylight','opening','wish-art','wishes','road','bloom','handover','staffing','d10','service','watch','living','growth','themes','floor','shop-ui','dispatch','freight-ui','convoy-ui','league-ui'].map(f=>read('../'+f+'.js')).join('\n'))
   .replace('  // GUILD_UI',()=>read('../guild-ui.js')+'\n'+read('../route-ui.js'))
   .replace('  // RANKS_UI',()=>read('../rank-ui.js'))
-  .replace('  // COUNTERS',()=>read('../counters.js'))
+  .replace('  // COUNTERS',()=>read('../counters.js')+'\n'+read('../breakfast.js'))
   .replace('  // WORKBENCH',()=>read('../workbench.js'))
   .replace('  // WAYFINDER',()=>read('../guide.js'))
   .replace('  // BRIDGE_INPUT',()=>read('../../bridge/input.js'))
@@ -155,7 +155,7 @@ ui=between(ui,'  const entries=Object.entries(files)', '\n})();',[
   "    if(--left===0){host.warning.textContent='';ready=true;fit();}",
   '  });'
 ].join('\n'));
-for(const f of ['wharf/bloom.js','wharf/service.js','wharf/road.js','wharf/watch.js','wharf/wishes.js','wharf/wish-art.js','wharf/opening.js','wharf/cart.js','wharf/daylight.js','wharf/living.js','wharf/convoy-ui.js','wharf/dispatch.js','wharf/freight-ui.js','wharf/shop-ui.js','wharf/themes.js','wharf/floor.js','wharf/league-ui.js','wharf/walkers.js','wharf/fleet.js','wharf/growth.js','spring/painter.js','spring/ambience.js','wharf/scenes.js','bridge/input.js','wharf/street.js','wharf/voyage.js','wharf/market-scenes.js','wharf/world.js','wharf/counters.js','wharf/rank-ui.js','wharf/guild-ui.js','wharf/route-ui.js','wharf/workbench.js','wharf/guide.js']){
+for(const f of ['wharf/bloom.js','wharf/service.js','wharf/road.js','wharf/watch.js','wharf/wishes.js','wharf/wish-art.js','wharf/opening.js','wharf/cart.js','wharf/daylight.js','wharf/living.js','wharf/convoy-ui.js','wharf/dispatch.js','wharf/freight-ui.js','wharf/shop-ui.js','wharf/themes.js','wharf/floor.js','wharf/league-ui.js','wharf/walkers.js','wharf/fleet.js','wharf/growth.js','spring/painter.js','spring/ambience.js','wharf/scenes.js','bridge/input.js','wharf/street.js','wharf/voyage.js','wharf/market-scenes.js','wharf/world.js','wharf/counters.js','wharf/breakfast.js','wharf/rank-ui.js','wharf/guild-ui.js','wharf/route-ui.js','wharf/workbench.js','wharf/guide.js']){
   if(!inputs.some(i=>i.file==='preview/'+f))throw Error('Missing inline module: '+f);
 }
 if(!ui.includes('host.present(canvas)')||!ui.includes('frame,ready,muted,hits'))throw Error('Missing host hooks');

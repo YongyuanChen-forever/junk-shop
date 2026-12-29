@@ -7,10 +7,10 @@
     const cloth=['#bd4022','#15715c','#a94d21','#ab3558','#3a7186',
       '#ce5921','#234d87','#425266','#c13a26','#396340'][kind];
     const t=quiet?0:stamp,k=Math.min(1.04,Math.max(w,h)/390),depth=clamp((h/k+30)/263,.87,1);
-    function walker(i,x,foot,d,side,moving){
+    function walker(i,x,foot,d,side,moving,job=''){
       trans(x,foot,0,()=>{
         ctx.scale(depth,1);
-        drawWalker(i,0,0,d,t,quiet,side,moving);
+        drawWalker(i,0,0,d,t,quiet,side,moving,job);
       });
     }
     const cover=(bottom,fn)=>{
@@ -129,10 +129,11 @@
       const guest=(i,x,y,moving,carry=0)=>{
         const who=guests[(lead+i+guests.length)%guests.length],d=82+(y-229)*.13;
         if(y-d>door)return;
-        walker(who,x,y,d,-1,moving);
+        walker(who,x,y,d,-1,moving,carry===1?stock:'');
         if(carry){
           const a=1-carry;
-          workArt(stock,215*a+(x-16)*carry-54*Math.sin(carry*Math.PI),108*a+(y-.31*d)*carry,44+9*a);
+          if(a)workArt(stock,215*a+(x-13*d*depth/60)*carry-54*Math.sin(carry*Math.PI),
+            108*a+(y-.4*d)*carry,53*a+.4*d*depth*carry);
           if(!i)star(x-30,y-d+8,Math.max(0,8-85*Math.abs(p-.78)));
         }
       };

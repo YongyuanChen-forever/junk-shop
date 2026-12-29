@@ -235,7 +235,7 @@
     const sign=idx%2?-1:1;
     const x=cx+sign*h*(1.12*(1-slide)-1.45*leave),y=feet+h*(.18+.24*(1-slide)+.13*leave);
     const person=(start+Math.floor((streetTime+idx*1407)/6300))%8;
-    drawWalker(person===3?1:person,x,y,h,stamp,quiet,sign,slide<1||leave>0);
+    drawWalker(person===3?1:person,x,y,h,stamp,quiet,sign,slide<1||leave>0,'');
     const b=s.business,gear=s.guild.gear?.[id],product=gear?.levels[0]?gear.featured:b.staff[id]||b.last[id];
     if(!product)return;
     if(turn>.38){

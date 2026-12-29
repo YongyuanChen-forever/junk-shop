@@ -123,6 +123,7 @@
     ctx.restore();
   }
   function craftCounter(){
+    if(bunAtDesk())return bunRoom();
     const shop=shopNow(),four=shop.jobs.length===4;
     const guild=game.guild(s,Date.now()),owned=shop.owned,onDuty=shop.staffName;
     const o=guild.order?.site===shop.id?guild.order:null;
@@ -252,7 +253,7 @@
     const {cost,hire,ready}=offer,upgrade=shop.owned&&!hire,d=s.continuous===true;
     const y=sheetTop(530,310,66,14+(H-675)*.5);
     parchment(y,530);
-    const title=(hire?'雇店员':upgrade?'扩建':'买下')+' · '+shop.name;
+    const title=(hire?d&&shop.id==='bun'?'雇阿福':'雇店员':upgrade?'扩建':'买下')+' · '+shop.name;
     sign(195,y+21,221,49,title,21);
     ctx.save();rounded(38,y+62,314,123,13);ctx.clip();
     shopLandscape(shop.id,38,y+62,314,123);
@@ -260,7 +261,8 @@
     rounded(38,y+62,314,123,0,grad(y+62,123,'#110c0709','#180b01ad'));
     ctx.restore();
     if(hire){
-      portrait(staffFace(shop.id),270,y+116,81);
+      if(d&&shop.id==='bun')bunClerkPortrait(270,y+116,81);
+      else portrait(staffFace(shop.id),270,y+116,81);
       if(shop.hireName){
         circle(310,y+143,24,'#fff2c8','#ba692f',2);
         workArt(s.business.last[shop.id],310,y+143,47);

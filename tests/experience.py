@@ -117,28 +117,35 @@ def run(edge,mode,width,shop,fresh=False):
             advance(28)
             assert step('radio')['cash']==90
             label='修好相机，留下招牌照'
-            tap('camera');tap('item',10);step('part',True);drag('fix','item');advance(18)
+            tap('camera');tap('buy' if 'buy' in hits() else 'item',10);step('part',True);drag('fix','item');advance(18)
             drag('item','buyer');advance(23)
             assert step('camera')['cash']==130
             label='原样卖出机器人'
-            tap('robot');tap('item',12);drag('item','buyer');advance(22)
+            tap('robot');tap('buy' if 'buy' in hits() else 'item',12);drag('item','buyer');advance(22)
             assert step('robot',True)['cash']==150
             label='花 80 接手早餐店'
-            tap('saleBun',32);step('contract',True);tap('signContract',22)
+            tap('saleBun',32);step('contract',True)
+            if mode=='sceneA':
+                tap('resume',16);step('unopened',True)
+                tap('buyBun',23)
+            tap('signContract',27)
             assert step('breakfast',True)['cash']==70
             label='亲手蒸第一笼包子'
             craft('makeBun')
             assert step('first',True)['cash']==110
             advance(13)
             label='挂上招牌照，再蒸一笼'
-            tap('serveGift',26);step('gift',True)
+            if 'bunGift' in hits():
+                step('before-gift',True);tap('bunGift',16);step('preview',True)
+            tap('serveGift',28);step('gift',True)
             if 'staffOrder' in hits():tap('staffOrder',14)
+            elif 'makeBun' in hits():tap('makeBun',14)
             else:tap('bun');tap('makeBun',14)
             craft()
             assert step('second',True)['cash']==158
             advance(8)
             label='请店员照看早餐店'
-            tap('staffOffer',6)
+            step('before-hire',True);tap('staffOffer',6)
         else:
             assert entry['cash']==158 and entry['stage']=='crafts'
             label='请店员照看早餐店'
@@ -151,7 +158,7 @@ def run(edge,mode,width,shop,fresh=False):
         advance(55);tap('signContract',25)
         s=step('shift',True)
         assert s['cash']==58 and s['shopIncome']['rate']==30
-        advance(26)
+        advance(15);step('pass',True);advance(39);step('employee',True);advance(12)
         label='回旧铺，免费试走老表'
         tap('hireVisit',26);step('watch',True)
         tap('watchInspect',30)
@@ -169,7 +176,7 @@ def run(edge,mode,width,shop,fresh=False):
         label='亲手煎鸡蛋'
         craft('makeEgg');step('egg');advance(7)
         label='再炸一份油条'
-        tap('serveOrder',12);craft()
+        tap('makeYoutiao' if 'makeYoutiao' in hits() else 'serveOrder',12);craft()
         s=step('youtiao',True)
         assert s['cash']>=180
         advance(6)

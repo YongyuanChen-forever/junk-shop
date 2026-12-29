@@ -41,7 +41,7 @@
         if(staff){
           ctx.save();
           ctx.beginPath();ctx.rect(-53,-81,106,52);ctx.clip();
-          drawWalker(6,10,-11,51,stamp,quiet,1,false);
+          bunClerk(10,-11,51,0,0,'');
           ctx.restore();
           rounded(-21,-30,55,7,2,'#b26732',timber,1.3);
           line([[-20,-29],[32,-29]],'#ffd47d',2);
@@ -115,7 +115,7 @@
       if(who===3)who=7;
       const p=quiet?1:clamp((stamp-(fx?.time||0)-i*60)/780);
       const walkIn=fx?.delivered===id&&p<1;
-      drawWalker(who,x+(walkIn?(1-ease(p))*h*.53:0),feet+Math.cos(i*4)*h*.055,h*(.95+.045*(i%3)),stamp,quiet,pos<=0?1:-1,walkIn);
+      drawWalker(who,x+(walkIn?(1-ease(p))*h*.53:0),feet+Math.cos(i*4)*h*.055,h*(.95+.045*(i%3)),stamp,quiet,pos<=0?1:-1,walkIn,'');
     }
   }
   function streetView(g){

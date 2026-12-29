@@ -9,7 +9,70 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
-from experience import digest, out, root
+from experience import digest, root
+
+
+out = root/'tmp/breakfast'
+
+
+def watch_paint(page, cdp, build):
+    """Observe the shipped canvas. A no-op icon call is invisible in a screenshot."""
+    page.evaluate("""() => {
+        const c = document.querySelector('canvas').getContext('2d');
+        const rect = c.fillRect, draw = c.drawImage, label = c.fillText;
+        c.fillRect = function(x,y,w,h) {
+            if(!x && !y && w===390 && h>=675)
+                window.paintLog = {labels:[],icons:[],items:[],gears:[]};
+            return rect.apply(this, arguments);
+        };
+        c.fillText = function(t,x,y) {
+            paintLog.labels.push([String(t),x,y]);
+            return label.apply(this, arguments);
+        };
+        c.drawImage = function(img,sx,sy,w,h,x,y,d) {
+            if(w===328 && h===328 && sy===1 && d>80)
+                paintLog.items.push([(sx-1)/330,x+d/2,y+d/2,d]);
+            if(w===222 && h===222 && sx===673 && sy===1)
+                paintLog.gears.push([x+d/2,y+d/2,d]);
+            return draw.apply(this, arguments);
+        };
+        dispatchEvent(new Event('resize'));
+    }""")
+    # Breakpoint condition records the *call*, including a wrong source like
+    # tea that would draw nothing. It never pauses or rewrites the HTML.
+    with build.open('rb') as html:
+        first_line = next(n+1 for n,line in enumerate(html) if b'function giftIcon(' in line)
+    cdp.send('Debugger.enable')
+    probe = cdp.send('Debugger.setBreakpointByUrl', dict(
+        urlRegex=r'\.html$', lineNumber=first_line,
+        condition='(window.paintLog.icons.push(Array.from(arguments)),false)'))
+    assert probe['locations'], probe
+
+
+def check_paint(s, label, frame):
+    labels = [t for t,x,y in frame['labels']]
+    assert 'undefined' not in ''.join(labels), (label,frame)
+    if label in ('04-street','04-return'):
+        assert '手作每单 +8' in labels and '自动每分 +5' in labels
+        assert not any('已付' in t or '净赚' in t for t in labels)
+        camera,robot = frame['items']
+        gear, = frame['gears']
+        assert camera[0]==2 and robot[0]==1 and camera[1]<gear[0]<robot[1]
+        for key,xy in [('camera',camera[1:]),('robot',robot[1:]),('spare',gear)]:
+            b, = [h for h in s['hits'] if h['id']==key]
+            assert b['x']<=xy[0]<b['x']+b['w'] and b['y']<=xy[1]<b['y']+b['h']
+    if s['stage']=='sell' or s['stage']=='choose' and label.endswith('give'):
+        h = s['height']
+        bottom = [(t,x,round(y)) for t,x,y in frame['labels'] if y>h-96]
+        product = s['order']
+        reward = {'camera':'招牌照','robot':'迎宾玩偶'}.get(product) if s['fixed'] else None
+        profit = {'tea':30,'camera':40,'robot':50}[product] if s['fixed'] else 20
+        title = f'上拖交货 · 净赚 {profit}'
+        if reward:
+            assert frame['icons']==[[product,65,h-56,59]], frame
+            assert sorted(bottom)==sorted([(title,218,h-72),('交货得'+reward,218,h-40)]), frame
+        else:
+            assert not frame['icons'] and bottom==[(title,195,h-56)], frame
 
 
 def test_path(edge, build, before, width, first, repair, total):
@@ -27,6 +90,8 @@ def test_path(edge, build, before, width, first, repair, total):
     if width == 412:
         page.evaluate("document.body.style.padding='54px 0 34px';window.dispatchEvent(new Event('resize'))")
     cdp = page.context.new_cdp_session(page)
+    if not before:
+        watch_paint(page, cdp, build)
     def wait(ms=800):
         page.clock.fast_forward(ms-80)
         page.clock.run_for(80)
@@ -47,6 +112,9 @@ def test_path(edge, build, before, width, first, repair, total):
         info = {key:s.get(key) for key in ('stage','cash','parts','hits','inspection','shopGift','log')}
         info.update(label=label, events=(saved() or {}).get('events',[]))
         trace.append(info)
+        if not before:
+            info['paint'] = page.evaluate('paintLog')
+            check_paint(s,label,info['paint'])
         f = folder/(label+'.png')
         page.screenshot(path=f)
         shots[f.name] = digest(f)
@@ -66,10 +134,10 @@ def test_path(edge, build, before, width, first, repair, total):
         cdp.send('Input.dispatchTouchEvent', dict(type=kind,touchPoints=taps))
         page.clock.run_for(40)
 
-    def tap(key):
+    def tap(key,delay=610):
         touch('touchStart',pos(key))
         touch('touchEnd')
-        wait(610)
+        wait(delay)
 
     def drag(a, b, label=None, cancel=False):
         a, b = pos(a), pos(b)
@@ -93,14 +161,40 @@ def test_path(edge, build, before, width, first, repair, total):
         x,y = pos('item')
         drag((x-87,y),(x+87,y))
         assert capture('03-sell')['stage']=='sell'
+        if not before:
+            assert state()['fixed'] and state()['order']=='tea'
+            assert page.evaluate("RiverGuild.giftTerms('tea')") is None
         drag('item','buyer','03-give')
         assert capture('04-street')['cash']==90
+        if not before:
+            settled = saved()
+            tap('spare')
+            drag('spare', first, cancel=True)
+            assert saved()==settled
+            drag('spare',first)
+            assert state()['stage']=='buy' and state()['cash']==90 and state()['parts']==1
+            tap('back')
+            assert capture('04-return')['stage']=='map' and state()['cash']==90
+            assert saved()['events']==settled['events']+[first,'back']
         for num, product in enumerate((first,'robot' if first=='camera' else 'camera'),5):
             k = str(num)+'-'
-            tap(product)
-            capture(k+'buy')
+            at, old = pos(product), state()
+            tap(at,610 if before else 380)
+            quote = capture(k+'buy')
+            if not before:
+                history = saved()
+                assert quote['stage']=='buy' and quote['cash']==old['cash'] and quote['parts']==old['parts']
+                assert not {'fix','raw','item'}.intersection(h['id'] for h in quote['hits'])
+                fee = {'camera':20,'robot':30}[product]
+                assert f'付 {fee} 收下' in [t for t,x,y in trace[-1]['paint']['labels']]
+                assert page.evaluate('performance.now()')-inputs[-1][0]==420
+                tap(at)
+                assert saved()==history and state()['stage']=='buy'
             tap('buy')
             s = capture(k+'owned')
+            if not before:
+                assert s['cash']==old['cash']-fee and s['parts']==old['parts']
+                assert (s['stage']=='choose')==bool(s['parts'])
             if s['stage']=='choose':
                 if not before:
                     paid = saved()

@@ -95,6 +95,7 @@ const RiverGuild = ((base) => {
     camera: { name: '招牌照', hand: 8, rate: 0 },
     robot: { name: '迎宾玩偶', hand: 0, rate: 5 }
   };
+  const giftTerms = source => Object.prototype.hasOwnProperty.call(gifts, source) ? { ...gifts[source] } : null;
   function gift(s) {
     // Opening receipts have no day field. After the radio, only the next two
     // sales can use the shared spare part. Later repairs never replace them.
@@ -650,7 +651,7 @@ const RiverGuild = ((base) => {
     }
     return s;
   }
-  return { ...base, catalog, fresh, freshD, replayD, guild, gift, giftTerms: source => ({ ...gifts[source] }), watchDeal, league, matchup, preview, fitout, freight, exchange, business, eastShop, craft,
+  return { ...base, catalog, fresh, freshD, replayD, guild, gift, giftTerms, watchDeal, league, matchup, preview, fitout, freight, exchange, business, eastShop, craft,
     step, replay, fromV76, fromV77 };
 })(typeof module !== 'undefined' ? require('./ranks') : RiverRanks);
 if (typeof module !== 'undefined') module.exports = RiverGuild;
