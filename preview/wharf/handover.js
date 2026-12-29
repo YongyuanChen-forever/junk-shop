@@ -17,7 +17,7 @@
     const thanks=pot?'就是这把老壶！':id==='snack'?'这桌茶点正合适！':id==='tea'?'茶馆又有歌听啦！':
       id==='camera'?r.fixed?'镜头亮了，送你张招牌照！':'这台正好能用。':r.fixed?'发条转了！送你个摆件。':'我带回去收拾一下。';
     text(thanks,276,l+55,16,ink,183);
-    text((p<1?'我付 ':'已付 ')+money(got),276,l+89,22,rust,177);
+    token(231,l+89,12);text((p<1?'我付 ':'已付 ')+got,289,l+89,21,rust,134);
     if(tea)hud('茶馆 · 周师傅');
     else firstHeader();
     if(p>.65){
@@ -40,9 +40,9 @@
     const name=pot?'老茶壶':tea?'茶点':a.name;
     sign(195,lip,235,37,name+' · 净赚 +'+profit,18);
     const left=tea||expanded()?[]:game.street.filter(site=>!s.opened.includes(site));
-    const mid=lip+room*.56;
+    const mid=lip+room*.55;
     if(left.length){
-      sign(195,lip+49,219,31,left.length>1?'下一单，想去谁家？':'再交一单就能开店',16,rust);
+      sign(195,lip+49,219,31,left.length>1?'选下一件旧货':'再交一单就能开店',16,rust);
       left.forEach((site,i)=>{
         const u=left.length>1?104+i*182:195;
         firstDoor(site,u,mid+49);
@@ -53,7 +53,7 @@
       const canOpen=game.business(s,'bun').canBuy;
       const action=tea?plan?plan.buy?'wishTea':'wishOrder':game.canNext(s)?'next':'serveBack':canOpen?'saleBun':'serveBack';
       const msg=tea?pot?'老壶已摆上茶桌':'茶馆添了一桌茶座':'三单交齐 · 攒了 '+s.cash;
-      const label=tea?plan?plan.buy?'看茶馆合约':plan.job.name+' +'+plan.job.earn:action==='next'?'去明天':'逛逛河街':canOpen?'去看早餐店':'回街攒钱';
+      const label=tea?plan?plan.buy?'看茶馆合约':plan.job.name+' +'+plan.job.earn:action==='next'?'去明天':'逛逛河街':canOpen?'看早餐店合约':'回街攒钱';
       const h=Math.min(132,room-56);
       shade(4,2,()=>rounded(29,mid-h/2,332,h,17,'#fff2d7','#b56828',2));
       if(!tea)facade('bun',1,100,mid+39,118,84);
@@ -64,8 +64,9 @@
       text(label+' ›',252,mid+15,18,paper,160);
       if(t>=555)target(action,29,mid-h/2,332,h);
     }
-    ticket(H-92,tea?'河灯会  ·  已点亮 '+lamps()+' / 7':left.length===2?'一枚零件，只能修一件':left.length?s.parts?'还剩一枚零件':'零件已用完，可原样卖':'买店花 80，留 20 周转',0);
-    roadBar(H-74,219);
+    ticket(H-92,tea?'河灯会  ·  已点亮 '+lamps()+' / 7':left.length===2?'只有一枚零件 · 也可以都原卖':left.length?s.parts?'还剩一枚零件':'零件已用完，可原样卖':'店价 '+game.business(s,'bun').price+' · 留 '+game.business(s,'bun').reserve+' 周转',0);
+    if(s.continuous&&!tea&&!left.length)button('roadBook',13,H-69,215,54,'掌柜手册','beige',-1,16);
+    else roadBar(H-74,219);
     button('serveBack',239,H-69,138,54,'回小镇','jade',-1,18);
     ctx.restore();
   }

@@ -68,7 +68,86 @@
         else if(wait||!s.guild.freight)star(x+20,cy-14,7+waver(210),gold);
       }
   }
+  // The selected shop has priority until the player chooses the recommendation.
+  function nextLabel(a){
+    if(a.aim==='post')return '比较两店';
+    if(a.aim.startsWith('port'))return '看看商路';
+    if(a.aim==='cargo')return '去做船单';
+    if(a.aim==='food'||a.aim==='makeWheat')return a.site?ownerName(a.site)+'接单':'进店选活';
+    if(a.aim==='dLedger')return '去看店款';
+    if(a.aim==='watchView')return '去旧铺';
+    if(a.aim==='guild')return '管店';
+    return a.site?'查看合约':'前往';
+  }
+  function riverDock(staff){
+    const y=H-149,a=dGoal(),sel=!service&&pickedShop();
+    if(!staff){
+      rounded(-1,y,392,165,19,grad(y,76,'#fff9e5','#f6e6c9'),'#b58443',1.6);
+      const action=sel?'shopVisit':'dMain',hand=sel?'dMain':'roadBook';
+      const badge=pressed?.id===hand;
+      if(badge)rounded(7,y+6,215,61,15,'#ffcb755e');
+      circle(39,y+37,25,'#f1d7a0','#b88c4f',1);
+      if(sel)roadIcon(a.icon,39,y+37,42);
+      else{
+        rounded(24,y+18,30,38,4,green,'#996027',1.7);
+        rounded(28,y+16,28,37,4,paper,'#804624',1);
+        rounded(28,y+18,28,37,4,green,'#d2ac5f',1.3);
+        for(let k=0;k<3;k++)line([[23,y+25+10*k],[31,y+25+10*k]],gold,2);
+        text('册',43,y+37,17,paper,20);
+      }
+      text(a.title,70,y+25,17,green,155,'left');
+      text(sel?'回到建议 ›':a.note,70,y+50,15,'#784626',154,'left');
+      target(hand,6,y+3,218,67);
+      button(action,229,y+8,150,55,sel?'进'+ownerName(sel):nextLabel(a),'gold',-1,18);
+    }
+    const boat=s.guild.fleet?.trip&&game.exchange(s,Date.now()).trip;
+    const transit=s.guild.freight?.pending?'待发货':boat?boat.ready?'收船':'航行中':'';
+    const items=[['guild','管店',0],['tradeMap','商路',3],['dLedger','生意簿',5],['businessHub',transit||'商号',4]];
+    rounded(0,y+74,W,79,0,grad(y+74,75,'#1d5247','#0f382f'));
+    line([[0,y+74],[W,y+74]],'#e4b269',2);
+    items.forEach(([key,name,i],k)=>{
+      const span=W/4,x=(k+.5)*span,cy=y+98+(pressed?.id===key?3:0);
+      if(k)line([[k*span,y+91],[k*span,y+132]],'#fff2b62e',1);
+      if(i===5)roadIcon('cash',x,cy,36);
+      else if(i===4&&!transit)chiefPortrait(firstMentor(game.guild(s)),x,cy,38);
+      else townIcon(i,x,cy,key,null,boat);
+      text(name,x,y+131,16,i===4&&transit?gold:paper,85);
+      target(key,k*span,y+75,span,73);
+    });
+  }
+  function businessHub(){
+    const y=(H-407)/2;
+    parchment(y,407);
+    sign(195,y+13,183,46,'河街商号',22);
+    const b=s.guild.league?.bout,boat=s.guild.fleet?.trip&&game.exchange(s,Date.now()).trip;
+    const options=[['crew','掌柜','查看人才与派驻',1],['league','商会',b?b.finished?'看战报':'继续比赛':'参加集市比拼',2],
+      ['freight','发货',s.guild.freight?.pending?'继续备货':boat?boat.ready?'回港收船':'航行中':'备货与商队',4],['roadBook','掌柜手册','查看其他目标',5]];
+    options.forEach(([id,t,hint,k],i)=>{
+      const cy=y+102+i*64;
+      rounded(36,cy-29,318,58,14,pressed?.id===id?'#ffe2a3':'#fffae8','#dbba80',1);
+      if(k===5)tool(8,69,cy,42);else townIcon(k,69,cy,id,b,boat);
+      text(t,103,cy,18,green,90,'left');
+      text(hint,312,cy,15,ink,128,'right');text('›',333,cy,20,green);
+      target(id,36,cy-30,318,60);
+    });
+    button('resume',81,y+330,228,54,'收起','beige',-1,18);
+  }
+  function deskAction(id){
+    if(!s.continuous||s.stage!=='map')return false;
+    if(modal==='businessHub'&&['crew','league','freight','roadBook'].includes(id)){
+      modal='';act(id);return true;
+    }
+    if(modal)return false;
+    if(id==='businessHub')modal=id;
+    else if(id==='dMain')dOpen(dGoal());
+    else if(id==='shopVisit'){
+      const site=pickedShop();
+      if(site)act(site);
+    }else return false;
+    guard=now()+260;music.cue('tap');nextFrame();return true;
+  }
   function townDesk({q,can,auto,occupied,who,title,sub,id,label,sold,staff}){
+    if(s.continuous)return riverDock(staff);
     const y=H-149,b=s.guild.league?.bout;
     if(!staff){
     const prompt=!service&&focus==='bun'&&staffPlan(game.business(s,'bun'),game.guild(s,Date.now()));

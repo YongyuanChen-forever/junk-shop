@@ -47,6 +47,33 @@
     const h=H-76-lip,y=lip+(h-180)*.45;
     rounded(0,lip,W,h+1,0,grad(lip,h,'#fff8df','#f6dfb8'));
     line([[0,lip],[390,lip]],gold,3);
+    if(s.continuous){
+      const next=nextGuest(a).job;
+      if(gift.canHang){
+        // Quote with a disposable state. Only a tap on serveGift writes the event.
+        const preview=game.step(s,'hangGift',s.guild.last),last=s.business.last.bun;
+        const dish=state=>game.business(state,'bun').jobs.find(j=>j.id===last);
+        const before=dish(s),after=dish(preview);
+        circle(47,y+53,35,'#e6c799','#fffcdf',2);
+        item(game.catalog[gift.source].item,47,y+53,59);
+        text('›',91,y+53,27,rust,18);
+        circle(134,y+53,34,green,gold,2);giftIcon(gift.source,134,y+53,56);
+        text('开店礼 · '+gift.name,179,y+24,19,green,200,'left');
+        text(gift.hand?'每份手作 +'+gift.hand:'每分钟 +'+gift.rate,179,y+53,16,ink,190,'left');
+        const quote=gift.hand?before.name+' '+before.earn+' → '+after.earn:'自动 '+bunRate(s)+' → '+bunRate(preview)+' / 分';
+        text(quote,179,y+80,17,rust,195,'left');
+        button('serveOrder',14,y+114,139,58,'做'+next.name,'beige',-1,17);
+        button('serveGift',161,y+114,215,58,'挂上'+gift.name+' · 免费','gold',-1,18);
+      }else{
+        portrait(staffFace(a.id),55,y+52,73);
+        text(staffTitle,105,y+22,19,green,257,'left');
+        text(p.text,105,y+50,17,rust,264,'left');
+        text('店员持续攒钱 · 右上角收账',105,y+78,16,ink,267,'left');
+        button('again',14,y+114,139,58,'选别的活','beige',-1,17);
+        button(p.key,161,y+114,215,58,p.label,'gold',-1,18);
+      }
+      return;
+    }
     portrait(staffFace(a.id),40,y+34,53);
     text(staffTitle,76,y+21,19,green,174,'left');
     text(service.w.name+' +'+fx.row.got,374,y+21,17,rust,119,'right');

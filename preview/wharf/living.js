@@ -32,6 +32,7 @@
       if(sceneBefore)Object.assign(camera,sceneBefore);
     }else if(promenade&&game.businessSites.includes(id)){
       promenade=false;topEdge=game.guild(s).rate?124:87;mapH=H;manual=false;
+      selected=id;
       if(s.business.levels[id]){frameSite(id,true);act(id);return true;}
       frameSite(id);
     }else if(id==='visitBoat'&&s.guild.fleet?.trip){
@@ -80,7 +81,7 @@
       }
     });
   }
-  function scenicTools(){
+  function scenicTools(buildings){
     shade(3,2,()=>rounded(9,12,100,43,19,'#10342ded','#ffe5ad',1.5));
     text('‹ 回经营',58,34,17,paper,89);target('returnStreet',4,5,111,56);
     rounded(127,10,253,47,20,'#14352ef0','#e3bd80',1.5);
@@ -102,12 +103,7 @@
         target(id,clamp(u-27,0,336),H-66,54,54);
       }
     }
-    for(const id of game.businessSites){
-      const [cx,cy]=pointOf(id),half=Math.min(88,46*camera.z);
-      const x=clamp(cx-half,0,W),y=clamp(cy-half,62,H);
-      const w=Math.min(W,cx+half)-x,h=Math.min(H-63,cy+half)-y;
-      if(w>=54&&h>=54)target(id,x,y,w,h);
-    }
+    doorTargets(buildings,62,H-63);
   }
   function riverHeader(g){
     const r=game.rank(s),night=streetPhase>1.48&&streetPhase<2.52;
@@ -118,7 +114,7 @@
     circle(34,27,19,'#ac4625','#ffda93',1.4);
     type(r.level,34,27,21,paper,800,'num','center',32);
     text(r.title,100,28,18,paper,88);text('›',155,27,19,gold,11);
-    target('rank',1,0,171,54);
+    target('rank',1,0,171,59);
     rounded(176,10,106,36,17,'#102a24ed','#f2d48c91',1.2);
     token(193,28,12);type(s.cash,240,28,20,paper,800,'num','center',69);
     icons(310,28,false);icons(362,28,true);
@@ -151,6 +147,7 @@
     target('guestOrder',x-45,y-44,90,91);
   }
 
+  function bridgeRoad(x){return Math.min(990,899+62*(x/137)**2);}
   function deliveryLane(x,y,w,h,g,bridge){
     // Each path follows a delivery lane in banks.png, expressed in map space.
     const service=!!g.rate;
@@ -165,9 +162,8 @@
       // Follow the same crown as the front rail, easing into the flat approaches.
       u=.721-.45*p;
       const a=u*1024-532;
-      const road=x=>Math.min(990,899+62*(x/137)**2);
-      v=road(a)/1536;
-      grade=Math.atan((road(a+45)-road(a-45))*h/(135*w));
+      v=bridgeRoad(a)/1536;
+      grade=Math.atan((bridgeRoad(a+45)-bridgeRoad(a-45))*h/(135*w));
     }else{
       u=.027+.413*p;
       v=.408+.063*ease(clamp((p-.47)/.53))+.009*Math.sin(p*6.28);

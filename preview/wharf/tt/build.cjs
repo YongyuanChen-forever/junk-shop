@@ -120,7 +120,7 @@ let ui=read('../play.js')
   .replace("    if(modal==='photo'){hits=[];", "    perksHome();\n    if(modal==='perks')perksPanel();\n    else if(modal==='photo'){hits=[];")
   .replace("  function act(id){","  function act(id){\n    if(perksAction(id))return;")
   .replace("const reserveService=()=>false;", "const reserveService=()=>s.stage==='buy'&&perksAvailable(services.status());")
-  .replace("    const x=map?11:tv?103:239,y=map?58:70;", "    if(introOrder()&&buy){rounded(327,69,54,58,14,green,gold,1.4);tool(9,354,86,35);text('服务',354,114,14,paper,48);target('perks',327,69,54,58);return;}\n    const x=map?11:tv?103:239,y=map?58:70;")
+  .replace("    const x=map?11:tv?103:239,y=map?58:70;", "    if(introOrder()&&buy){rounded(327,69,54,58,14,green,gold,1.4);tool(9,354,86,35);text('服务',354,114,14,paper,48);target('perks',324,68,60,60);return;}\n    const x=map?11:tv?103:239,y=map?58:70;")
   .replace("document.querySelector('canvas')",'host.buffer()')
   .replace('const files=TownFiles','const files=ART')
   .replace("matchMedia('(prefers-reduced-motion: reduce)').matches",'false')
@@ -137,8 +137,9 @@ let ui=read('../play.js')
   .replace('host.stop(raf);render();','host.stop(raf);render();if(ready&&!host.hidden)host.present(canvas);');
 ui=between(ui,'    const cs=getComputedStyle','    releaseTouches();constrainCamera();pressed=null;syncParcel();nextFrame();',
   '    H=host.fit(canvas);scale=canvas.width/W;\n');
-ui=between(ui,'    const r=canvas.getBoundingClientRect();','  function act(id)',
-  '    const v=host.view;\n    return [(ev.clientX-v.x)*W/v.w,(ev.clientY-v.y)*H/v.h];\n  }\n');
+ui=between(ui,'    const r=canvas.getBoundingClientRect();','\n  }',
+  '    const v=host.view;\n    return [(ev.clientX-v.x)*W/v.w,(ev.clientY-v.y)*H/v.h];');
+if(!ui.includes('function sheetTop(')||!ui.includes('let sheetOrigin='))throw Error('Missing confirmation guard');
 ui=between(ui,"  document.addEventListener('visibilitychange'",'    const {seed,...visible}=s;',
   '  host.bind(()=>{syncParcel();releaseTouches();pressed=null;music.pause();host.stop(raf);},()=>{music.resume();fit();});\n'+
   '  function inspectWeek(){\n    const {x,y,w}=host.view,frame={x,y,scale:w/W};\n')
@@ -167,12 +168,14 @@ const binary=process.env.ESBUILD_BINARY_PATH||'esbuild';
 const compress=text=>require('node:child_process').execFileSync(binary,[
   '--minify-syntax','--minify-identifiers','--minify-whitespace','--charset=utf8','--target=esnext','--legal-comments=inline'
 ],{input:text,encoding:'utf8',windowsHide:true,maxBuffer:2e6});
-// Keep UI top-level bindings stable for the local Canvas inspector, then
-// restore its original private closure. Native service calls stay unmodified.
+// Minify inside the private closure, including shared drawing helpers.
+// Retain the local inspector name without publishing any global test interface.
 const body=render(ui).trim().match(/^'use strict';\s*\(\(\) => \{([\s\S]*)\}\)\(\);$/);
 if(!body)throw Error('Unexpected UI closure');
+const scene=compress('(()=>{'+body[1].replace('function inspectWeek(){','function inspectWeek(){/*!local-observer*/')+'})();')
+  .replace(/function [\w$]+\(\)\{\s*\/\*!local-observer\*\//,'function inspectWeek(){');
 const code=["(function(tt){","'use strict';",...shopFiles,initServices,'const ART='+JSON.stringify(art)+';',runtime,
-  compress(modules),compress(render(model)),compress(audio),'(()=>{',compress(body[1]),'})();','})(tt);',''].join('\n');
+  compress(modules),compress(render(model)),compress(audio),scene,'})(tt);',''].join('\n');
 if((code.match(/function inspectWeek\(\)\{/g)||[]).length!==1)
   throw Error('Missing private Week inspection hook');
 if(!/\bkey\s*=\s*['"]hejie-guild-v78['"]/.test(ui)||/\b(trialKey|importable|trial)\b/.test(ui)||

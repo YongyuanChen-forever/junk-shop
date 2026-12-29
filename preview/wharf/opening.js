@@ -2,40 +2,33 @@
   const introOrder=()=>s.day===1&&!expanded();
   const reserveService=()=>false;
   let cleaned=0,inspection=false,tryAt=-10000,spareAt=-10000;
-  const giftText=id=>id==='camera'?'亲做每单 +8':'自动每分 +5';
+  const giftText=id=>{
+    const g=game.giftTerms(id);
+    return g.hand?'亲做每单 +'+g.hand:'自动每分 +'+g.rate;
+  };
   function firstHeader(){
     const map=s.stage==='map',back=!map&&game.canReturn(s);
-    const narrow=reserveService(),w=narrow?306:368,x=11,y=61;
-    hud(back?'‹ 重新选货':'旧货摊主');
-    target(back?'back':'rank',4,3,186,54);
-    const handed=s.opened.length;
-    if(!map)target('roadBook',x+2,y,235,87);
-    shade(4,3,()=>rounded(x,y,w,88,17,grad(y,88,'#fff9e3','#f6deb4'),'#784720',1.4));
-    rounded(x+4,y+4,w-8,80,14,null,'#c49a60',.85);
-    const ready=s.cash>=100,forecast=!map&&s.stage!=='buy';
-    const delta=100-s.cash;
-    const funds=forecast?(s.stage==='choose'&&!inspection?'原卖后 ':'交货后 ')+(s.cash+(s.stage==='choose'&&inspection?spec().full:game.sale(s))):ready?'开店钱已够':'还差 '+delta;
-    const mid=narrow?219:272;
-    type('交 3 单，攒 100 开早餐店 ›',27,y+24,20,green,700,'kai','left',mid-33);
-    for(let i=0;i<3;i++){
-      const a=game.street[i],cx=45+i*(narrow?38:45),cy=y+58;
-      const done=s.opened.includes(a);
-      if(i!==2)line([[cx+12,cy],[cx+29,cy]],'#c39048',2.6);
-      circle(cx,cy,16.5,done?'#24604e':'#fff8dd',done?green:'#bd8c47',1.5);
-      item(game.catalog[a].item,cx,cy,29);
-      if(done)check(cx+10,cy+10,7);
+    const w=reserveService()?304:366,x=12,y=65,cy=y+28;
+    hud(back?'‹ 重新选货':'河街旧铺');
+    target(back?'back':'rank',4,1,186,59);
+    target('roadBook',x,y,w,62);
+    const count=s.opened.length,orders=game.street;
+    shade(4,3,()=>rounded(x,y,w,57,17,'#fff6df','#bb8441',1.4));
+    line([[x+30,cy],[x+127,cy]],'#c89757',3);
+    for(let i=0;i<orders.length;i++){
+      const a=orders[i],cx=40+47*i,done=s.opened.includes(a);
+      circle(cx,cy,20,done?green:'#f0deb7',done?green:'#cfac71',1.3);
+      item(game.catalog[a].item,cx,cy,34);
+      if(done)check(cx+12,cy+11,8);
     }
-    const left=narrow?144:164;
-    if(ready&&!forecast)check(left+9,y+58,9);else token(left+9,y+58,9);
-    text(funds,left+25,y+58,15,ready&&!forecast?green:rust,mid-left-18,'left');
-    const bx=narrow?268:325;
-    facade('bun',1,bx,y+57,narrow?70:84,51);
-    rounded(bx-31,y+58,62,22,10,green);
-    text(handed+' / 3',bx,y+69,15,paper,54);
-    if(map&&fx?.row&&age()<880)spill(bx,y+48,age());
+    const bx=x+w-60;
+    text((w<350?'开店 ':'开店进度 ')+count+'/'+orders.length,(bx+131)/2,cy,17,green,bx-179);
+    facade('bun',1,bx,cy+22,53,48);
+    line([[x+w-22,cy-6],[x+w-16,cy],[x+w-22,cy+6]],green,2.4);
+    if(map&&fx?.row&&age()<880)spill(bx,cy,age());
   }
   function dustLayout(){
-    const lip=deskStart(),room=H-lip-124,d=Math.min(211,room*.79);
+    const lip=deskStart(),room=H-lip-124,d=Math.min(247,room*.85);
     return {x:195,y:lip+room*.439,d};
   }
   function dustStroke(p,xy){
@@ -83,7 +76,7 @@
     const bits=cleaned|(pressed?.polish||0),y=H-58;
     rounded(45,y-29,300,58,25,green,'#ffd896',1.6);
     cloth(80,y,-.16,.57);
-    text('擦净灰尘',157,y,19,paper,97);
+    text('横擦亮圈',157,y,19,paper,97);
     for(let j=0;j<3;j++){
       const x=232+j*37;
       if(bits&(1<<j))check(x,y,13);
@@ -104,53 +97,168 @@
     }
     return false;
   }
+  // The gesture preview is entirely local. A name, a price or a tap can
+  // never approve either of the two decisions involving the last part.
+  function openingRelease(p,to,release){
+    const st=s.stage,id=p.id;
+    if(!['buy','choose','sell'].includes(st)||!['item','buyer','buy','fix','raw'].includes(id))return false;
+    const rise=p.from[1]-release[1];
+    const tap=id===to&&!p.drag&&Math.hypot(release[0]-p.from[0],rise)<12;
+    if(st==='buy'){
+      if(tap&&(id==='item'||id==='buy'))act(id);
+      else nextFrame();
+    }else if(p.drag&&rise>24&&to==='buyer'&&(id==='item'||id==='raw'&&st==='choose')){
+      saleFrom=release;act(st==='choose'?'raw':'sell');
+    }else if(st==='choose'&&id==='fix'&&p.drag&&rise>24&&to==='item'&&s.parts){
+      inspection=false;tryAt=-10000;act('fix');
+    }else{
+      if(tap){
+        inspection=id==='fix';
+        tryAt=guideStarted=now();
+        music.cue('tap');
+      }
+      nextFrame();
+    }
+    return true;
+  }
   function openingChoice(a,lip){
-    const id=s.order,dy=H-61;
-    const lastChance=s.opened.length===2;
-    const other=id==='camera'?'机器人':'相机';
-    const help=lastChance?'最后一单 · 零件不用就留在旧铺':'只剩 1 枚零件 · 也能留给'+other;
-    sign(195,lip+6,288,33,inspection?'修好后收 '+a.full+' · 还能拿开店礼':help,16);
-    target('item',63,lip+24,264,H-lip-149);
-    const dragging=pressed?.id==='fix'&&pressed.drag;
-    matNote(lip+(H-lip-124)*.843,dragging?'松手装零件':'上拖交货 · 或拖零件到物品');
-    target('buyer',9,lip-172,370,159);
-    for(const fix of [false,true]){
-      const left=fix?199:12,t=fix?'fix':'raw';
-      const y=dy+(pressed?.id===t?2:0);
-      shade(4,2,()=>rounded(left,y-48,179,92,15,fix?'#963316':'#124539','#ffdc86',1.65));
-      if(fix&&!dragging)tool(3,left+32,y-13,50);else if(!fix)portrait(a.who,left+32,y-12,42);
-      text(fix?'拖来修':'拖货原卖',left+111,y-28,18,paper,105);
-      text('净赚 '+((fix?a.full:a.base)-a.buy),left+111,y-5,17,gold,106);
-      line([[left+12,y+11],[left+167,y+11]],'#ffe3a888',1);
-      text(fix?'开店礼 · '+giftText(id):lastChance?'放弃开店礼':'留给'+other, left+90,y+28,14,paper,160);
-      target(t,left,dy-49,179,95);
+    if(!s.continuous){
+      target('buyer',9,lip-172,370,159);
+      target('item',63,lip+24,264,H-lip-149);
     }
-    if(dragging){
-      glow(195,lip+(H-lip-124)*.44,69,'#ffd87180');
-      trans(pressed.x,pressed.y,pressed.x/52,()=>tool(3,0,0,76));
+    const id=s.order,last=s.opened.length===2;
+    const part=game.giftTerms(id);
+    const raw=pressed?.drag&&['item','raw'].includes(pressed.id);
+    const drag=pressed?.drag&&pressed.id==='fix';
+    const demo=!pressed&&stamp-tryAt<2300;
+    const tip=drag?'拖到'+a.name+'上松手':raw?'拖到'+a.buyer+'手中松开':
+      demo?(inspection?'试一试：拖零件到旧货':'试一试：拖旧货给客人'):'剩 '+s.parts+' 枚零件 · 用掉可得'+part.name;
+    sign(195,lip,280,35,tip,16);
+    for(const repair of [false,true]){
+      const left=repair?199:12,t=repair?'fix':'raw';
+      const selected=repair?drag||demo&&inspection:raw||demo&&!inspection;
+      const y=H-63+(pressed?.id===t?2:0);
+      shade(4,2,()=>rounded(left,y-49,179,101,15,selected?'#fff0c1':'#fff9e8',selected?'#ffbb46':'#b88847',selected?3:1.3));
+      if(repair){
+        if(!drag)tool(3,left+31,y-17,55);
+      }else portrait(a.who,left+31,y-16,45);
+      const textX=left+111;
+      text(repair?'修理':'原卖',textX,y-31,18,green,106);
+      text('净赚 '+((repair?a.full:a.base)-a.buy),textX,y-6,18,ink,106);
+      rounded(left+6,y+12,167,34,10,green);
+      if(repair)giftIcon(id,left+26,y+29,34);
+      text(repair?giftText(id):last?'不领开店礼':'留给'+(id==='camera'?'机器人':'相机'),left+(repair?105:89),y+29,15,paper,repair?120:157);
+      target(t,left,H-112,179,103);
     }
+  }
+  function openingCounter(){
+    const a=spec(),st=s.stage,buy=st==='buy',clean=st==='clean',choose=st==='choose',sell=st==='sell';
+    const {x,y,d}=dustLayout(),lip=deskStart(),radio=s.order==='tea';
+    const moving=pressed?.drag&&['item','raw'].includes(pressed.id)&&(choose||sell);
+    const fixing=pressed?.drag&&pressed.id==='fix';
+    const preview=choose&&!moving&&(fixing||inspection&&stamp-tryAt<2300);
+    const price=sell?game.sale(s):preview?a.full:a.base;
+    background(lip);
+    // A cool, translucent distance layer leaves the sun on the actual goods.
+    rounded(0,0,W,lip,0,grad(0,lip,'#092a314e','#7d753213'));
+    const top=lip-163,tall=Math.min(205,lip*.49);
+    if(moving){
+      rounded(9,top-13,370,163,18,'#f9c54242','#ffdd7a',3);
+    }
+    visitor(a.who,lip,96,tall);
+    const tag=radio?clean?'把喇叭上的灰擦掉。':sell?'响了！交给我吧。':'茶馆缺台收音机。':
+      sell?(s.fixed?'修好了，给我吧！':'原样我也收。'):
+      preview?'修好就值这个价。':'不修也可以收。';
+    talk(177,top,201,126,a.shop+' · '+a.buyer);
+    text(moving?'松开交货':tag,277,top+58,17,ink,181);
+    rounded(203,top+77,148,37,15,'#f2dfb3');
+    token(295,top+95,10);
+    text(sell?'我付':radio?'擦净给':preview?'修好给':'原卖给',247,top+95,17,ink,68);
+    type(price,325,top+95,22,green,700,'num','center',40);
+    if(buy&&!modal)springCat(lip);
+    if(sell||choose)target('buyer',9,top-13,370,163);
+    const w=H-lip-124,dy=lip+w*.46;
+    const size=radio?d:Math.min(s.order==='robot'?194:223,w*(s.order==='robot'?.65:.74));
+    const targetY=lip+(choose?20:6);
+    target('item',58,targetY,274,H-123-targetY);
+    if(choose)openingChoice(a,lip);
+    if(fixing){
+      rounded(58,targetY,274,H-123-targetY,26,'#ffd35831','#ffdc74',3);
+      glow(x,dy,size*.7,'#ffd785c9');
+    }
+    if(buy){
+      const inHand=pressed?.id==='item'||pressed?.id==='buy';
+      glow(x,dy,size*.78,inHand?'#ffe49894':'#ffd8754d');
+      const corner=Math.min(size*.49,130),z=dy+size*.18+(quiet?0:3*waver(234));
+      for(const k of [-1,1])star(x+k*corner,z,7);
+    }
+    const pulse=pressed?.id==='item'&&!moving&&!clean?.96:1;
+    if(moving){
+      shadow(x,dy+size*.31,size*.79);
+      item(a.item,pressed.x,pressed.y,size*.77);
+    }else{
+      orderItem(x,clean?y:dy,size*pulse);
+    }
+    if(!moving&&!fixing){
+      if(sell||choose){
+        risingArrows(331,lip+52);
+        if(choose){
+          trans(307,H-139,0,()=>{
+            const t=quiet?0:4*waver(254);
+            line([[0,13],[-14,t],[-26,-12+t]],'#ffe396',3);
+            line([[-25,t],[-26,-12+t],[-13,-13+t]],paper,3);
+          });
+        }
+      }
+      if(choose)matNote(lip+w*.86,'上拖交货  ·  拖零件修');
+    }
+    if(fixing)trans(pressed.x,pressed.y,pressed.x/62,()=>tool(3,0,0,72));
+    if(buy){
+      const trade=a.full>a.base,canFix=trade&&s.parts;
+      const title=radio?'擦净交货':canFix?'原卖 / 修理':'原样交货';
+      shade(4,2,()=>rounded(10,H-99,370,85,19,'#163e33','#cfac70',1.6));
+      text(title,98,H-74,16,paper,146);
+      text('净赚 '+(a.base-a.buy)+(canFix?' / '+(a.full-a.buy):''),98,H-42,22,gold,144);
+      const press=pressed?.id==='buy'||pressed?.id==='item';
+      const v=H-57+(press?2:0);
+      enamel(192,v-39,183,78,'gold',14);
+      text('收下',231,v,23,paper,58);
+      token(282,v,12);text(a.buy,327,v,27,paper,54);
+      target('buy',192,H-96,183,78);
+    }else if(clean){
+      polishBand();
+    }else if(sell){
+      const reward=s.fixed&&game.giftTerms(s.order);
+      rounded(17,H-94,356,76,18,green,'#f1d59b',1.5);
+      if(reward){
+        giftIcon(s.order,65,H-56,59);
+        text('交货得'+reward.name,218,H-40,16,gold,248);
+      }
+      text('上拖给'+a.buyer+' · 净赚 '+(price-a.buy),reward?218:195,H-(reward?72:56),20,paper,262);
+    }
+    firstHeader();
   }
   function giftIcon(source,x,y,d){
     if(source==='camera'){
       trans(x,y,-.1,()=>{
         rounded(-d*.48,-d*.41,d*.96,d*.82,4,'#84481e','#ffc861',2);
         rounded(-d*.41,-d*.345,d*.82,d*.69,3,'#fff9dc');
-        facade('bun',1,0,d*.275,d*.75,d*.57);
+        facade('bun',1,0,d*.275,Math.min(69,d*.75),d*.57);
+        star(d*.3,-d*.22,d*.085,'#ffda64');
       });
-    }else if(source==='robot')workArt('makeRobot',x,y,d);
+    }else if(source==='robot')item(game.catalog.robot.item,x,y,d);
   }
   function firstDoor(id,x,y){
-    const a=game.catalog[id],spare=!!s.parts,worth=a.full-a.buy;
+    const a=game.catalog[id],spare=!!s.parts;
     const cy=y-39+(pressed?.id===id?3:0);
-    const price=spare?'修好赚 '+worth:'原卖赚 '+(a.base-a.buy);
-    const tag=spare?giftText(id):'点这里收货';
+    const tag=spare?giftText(id):'原卖赚 '+(a.base-a.buy);
     shade(4,2,()=>rounded(x-86,cy-43,172,90,16,'#fff4d9','#8d5029',1.6));
-    item(a.item,x-51,cy-11,61);
-    text(a.shop,x+27,cy-28,16,green,103);
-    text(price,x+27,cy-6,16,rust,106);
-    rounded(x-81,cy+11,162,31,13,spare?green:rust);
-    if(spare)giftIcon(id,x-60,cy+25,32);
-    text(tag,x+(spare?12:0),cy+26,16,paper,120);
+    item(a.item,x-56,cy-16,49);
+    text(a.name,x+26,cy-27,17,green,104);
+    text(spare?'修好得'+game.giftTerms(id).name:a.shop,x+26,cy-5,15,ink,109);
+    rounded(x-81,cy+11,162,31,13,green);
+    if(spare)giftIcon(id,x-60,cy+25,33);
+    text(tag+' ›',x+(spare?13:0),cy+26,16,paper,122);
   }
   function firstReceipt(y,r){
     const gift=game.gift(s),two=s.opened.length===1;
@@ -169,6 +277,8 @@
     if(s.stage!=='map'||(modal&&modal!=='guild'))return false;
     if(id==='hangGift'){
       if(!game.gift(s).canHang||!chamberStep(id))return true;
+      const gift=game.gift(s);
+      if(s.continuous)receipt={time:now(),gift:true,label:gift.name+'已挂 · '+giftText(gift.source)};
       music.cue('celebrate');guard=now()+380;nextFrame();return true;
     }
     if(modal||id!=='firstHire'&&id!=='earnWage')return false;
@@ -196,13 +306,16 @@
   }
   function shopKeepsake(id,x,foot,d){
     if(id!=='bun'||!s.guild.gift)return;
-    const left=x-d*.392,size=clamp(d*.29,22,65),y=foot-d*.174;
-    const p=fx?.id==='hangGift'?clamp(age()/700):1;
-    trans(left,y-27*(1-ease(p)),.036*waver(380),()=>{
+    const left=x-d*.364,size=clamp(d*.32,25,67),y=foot-d*.182;
+    const p=quiet?1:fx?.id==='hangGift'?clamp(age()/700):1;
+    const rope=foot-d*.385;
+    line([[left,rope],[left-size*.22,y],[left+size*.22,y],[left,rope]],'#5f3418',2.7);
+    circle(left,rope,3.2,'#ffdd8c','#643516',1);
+    trans(left,y-17*(1-ease(p)),quiet?0:.036*waver(380),()=>{
       const k=1+.19*Math.sin(p*Math.PI);
-      glow(0,0,size*.76,'#ffeb8ccc');
+      circle(0,2,size*.49,'#1b453a','#ffda8a',1.6);
       giftIcon(s.guild.gift,0,0,size*k);
-      if(size>36)star(size*.36,-size*.28,5+2*waver(250));
+      if(size>36)star(size*.36,-size*.28,5+(quiet?0:2*waver(250)));
     });
     if(p<1)spill(left,y,age());
   }

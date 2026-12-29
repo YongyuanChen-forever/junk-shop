@@ -1,5 +1,5 @@
   // HJ-FLOOR-80 · Codex 2026-12-20. All anchors follow the 390-square room.
-  function shopFloor(id,x,y,w,h,g,rack=false){
+  function shopFloor(id,x,y,w,h,g,rack=false,shelfOrder=false){
     const shop=game.business(s,id),n=shop.level,site=g.sites.find(v=>v.id===id);
     const fit=game.fitout(s,id),jobs=shop.jobs;
     const stock=fit.hand?fit.featured:shop.staff||s.business.last[id]||jobs[0].id;
@@ -29,6 +29,12 @@
     if(door>390)ctx.drawImage(img,0,img.height*.7,img.width,img.height*.3,0,273,390,door-272);
     ctx.lineCap=ctx.lineJoin='round';
     roomDecor(id,t,fit,cloth);
+    if(s.continuous&&id==='bun'&&s.guild.gift){
+      const cx=258;
+      line([[cx-19,62],[cx,38],[cx+19,62]],'#704221',2);
+      shade(4,3,()=>rounded(cx-24,57,48,44,6,'#6b4026','#ffd587',2));
+      giftIcon(s.guild.gift,cx,79,41);
+    }
     glow(31,66,43+3*waver());
     for(let j=0;j<=n;j++){
       const shelf=133-16*j;
@@ -89,7 +95,8 @@
         flower(0,14,8,gold,marketRed);
       });
     }
-    if(fit.hand||rack)installedGear(fit,0,rack);
+    if(shelfOrder)ware(jobs[0].id,61,184,76);
+    else if(fit.hand||rack)installedGear(fit,0,rack);
     else {
       shadowAt(61,207,75);
       workUnit(61,184,78,()=>{
@@ -102,7 +109,8 @@
         else workKitchen(['steam','pour','mill','','churn','squeeze','pot'][kind],id,u,.4+.35*u,spin);
       });
     }
-    if(fit.items[1].level||rack)installedGear(fit,1,rack);
+    if(shelfOrder)ware(jobs[1].id,334,184,74);
+    else if(fit.items[1].level||rack)installedGear(fit,1,rack);
     else {
     if(n>1)ware(jobs[2].id,310,175,45);
     ware(jobs[1].id,337,192,70);
@@ -160,6 +168,6 @@
       // Below 229 the switch-shop arrows may straddle the same vertical band.
       const narrow=!rack&&a<175&&g.sites.length>1;
       const left=narrow?(i?268:57):clamp(u-54,0,W-108);
-      target('rack'+i,left,a,narrow?65:108,Math.max(54,Math.min(base,v+(rack?65:56))-a));
+      target(shelfOrder?jobs[i].id:'rack'+i,left,a,narrow?65:108,Math.max(54,Math.min(base,v+(rack?65:56))-a));
     }
   }

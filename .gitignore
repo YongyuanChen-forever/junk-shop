@@ -26,3 +26,7 @@
 /profiles/
 /screenshots/
 /coverage/
+
+# Generated web build and isolated test data
+/artifacts/v101/
+/artifacts/v10/rules/

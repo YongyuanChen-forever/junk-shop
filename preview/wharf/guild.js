@@ -650,7 +650,7 @@ const RiverGuild = ((base) => {
     }
     return s;
   }
-  return { ...base, catalog, fresh, freshD, replayD, guild, gift, watchDeal, league, matchup, preview, fitout, freight, exchange, business, eastShop, craft,
+  return { ...base, catalog, fresh, freshD, replayD, guild, gift, giftTerms: source => ({ ...gifts[source] }), watchDeal, league, matchup, preview, fitout, freight, exchange, business, eastShop, craft,
     step, replay, fromV76, fromV77 };
 })(typeof module !== 'undefined' ? require('./ranks') : RiverRanks);
 if (typeof module !== 'undefined') module.exports = RiverGuild;

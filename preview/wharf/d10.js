@@ -125,11 +125,15 @@
     return dCache.growth;
   }
   function dTouchKey(id){
+    if(id==='signContract'||id==='dContractCollect')return contractTouchKey(id);
+    if(id==='guildSeal')return pactKey();
+    if(id==='place')return [guildSite,captain,s.guild.posts.join(','),s.cash].join('/');
     if(!s.continuous)return;
+    if(id==='shopVisit')return pickedShop();
     if(modal==='routes'&&(id==='routeEarn'||id==='routeCollect')){
       return firstQuote(game.guild(s,Date.now())).id;
     }
-    const idx=/^roadTo[0-2]$/.test(id)?Number(id.slice(-1)):(id==='dGo'||id==='rankGoal')?0:-1;
+    const idx=/^roadTo[0-2]$/.test(id)?Number(id.slice(-1)):(id==='dMain'||id==='dGo'||id==='rankGoal')?0:-1;
     if(idx<0)return;
     const v=id==='rankGoal'?rankTarget():dRows()[idx];
     return v&&[v.site,v.aim,v.need,v.intent].join('/');
@@ -137,14 +141,14 @@
   function dOpen(a){
     if(!a||a.aim==='locked')return;
     const {aim,site}=a;
-    modal='';manual=false;service=null;saving=null;
-    if(site)frameSite(site,true);
+    modal='';service=null;saving=null;
     if(aim==='post'){
       const g=game.guild(s);
       pickStore(g,site);captain=firstMentor(g);modal='guild';
     }else if(aim.startsWith('port')){
       enterRoutes(game.guild(s,Date.now()),Number(aim.slice(4)));
     }else if(site){
+      manual=false;frameSite(site,true);
       const sh=game.business(s,site);
       act(site);
       if(s.stage==='crafts'&&(aim===sh.action||aim===sh.hire))act(aim);
@@ -173,7 +177,7 @@
     text(msg,345,y+294,16,rust,207,'right');
     text('下一步',45,y+344,16,ink,88,'left');
     text(a.title+(a.aim==='dLedger'?'':' ›'),345,y+344,17,green,210,'right');
-    if(a.aim!=='dLedger')target('dGo',35,y+320,319,51);
+    if(a.aim!=='dLedger')target('dGo',35,y+314,319,59);
     text('手作进钱包，店款收到钱包后才能花',195,y+384,15,ink,310);
     button('resume',39,y+406,113,54,'回街上','beige',-1,17);
     if(g.amount)button('dCollect',163,y+406,188,54,'收账 +'+g.amount,'gold',-1,19);

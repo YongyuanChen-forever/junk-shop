@@ -25,7 +25,7 @@
   const makeSeed=()=>Math.floor(Math.random()*4294967296)>>>0;
   let s=game.fresh(makeSeed()),events=[],times=[],legacyCount=0,muted=false,ready=false,locked=false,diskError=false;
   let H,scale,hits=[],fx=null,pressed=null,invalid=null,modal='',raf=null,guard=0,stamp=0;
-  const now=()=>performance.now(), money=n=>'¥'+n, last=()=>s.log[s.log.length-1];
+  const now=()=>performance.now(), money=n=>s.continuous?n+'金币':'¥'+n, last=()=>s.log[s.log.length-1];
   const spec=()=>game.current(s);
   const age=()=>quiet?10000:parcel?parcelAge():!fx?10000:now()-fx.time;
   const job=()=>s.order==='camera'||s.order==='robot';
@@ -115,14 +115,14 @@
   const goods=(id,x,y,d)=>cut('goods',id%2*627+2,id>=2?629:2,623,623,x,y,d);
   function target(id,x,y,w,h){
     // Preserve generous hit areas without pushing adjacent icons into each other.
-    if(id==='music'||id==='book'){x=id==='music'?282:336;w=54;}
+    if(id==='music'||id==='book'){x=id==='music'?272:331;w=59;if(y<8){y=0;h=59;}}
     if(h<54&&['music','book','back','knob','clue0','clue1','view0','view1'].includes(id)){
       y=Math.max(0,y-(54-h)/2);h=54;
       if(w<54){x-=(54-w)/2;w=54;}
     }
     hits.push({id,x,y,w,h});
   }
-  const hit=([x,y])=>hits.find(q=>x>=q.x&&x<q.x+q.w&&y>=q.y&&y<q.y+q.h);
+  const hit=([x,y])=>hits.find(q=>x>=q.x&&x<q.x+q.w&&y>=q.y&&y<q.y+q.h&&(!q.door||doorHit(q,x,y)));
 
   function check(x,y,r=11){
     circle(x,y,r,green,paper,1.5);
@@ -281,6 +281,7 @@
     tool(4,x,y,d);
   }
   function counter(){
+    if(s.continuous&&introOrder()&&['buy','clean','choose','sell'].includes(s.stage))return openingCounter();
     const lip=deskStart(), room=H-lip-124;
     const a=spec(),id=s.order, grocery=id==='store'||id==='snack', selling=s.stage==='sell';
     background(lip);
@@ -845,6 +846,7 @@
     else if(modal==='watchView')watchView();
     else if(modal==='wishBook')wishSheet();
     else if(modal==='road')roadPage();
+    else if(modal==='businessHub')businessHub();
     else if(modal==='dLedger')dLedger();
     else if(modal)settings();
     if(s.stage!=='map'&&!modal)morningFlight();
@@ -910,12 +912,20 @@
     const r=canvas.getBoundingClientRect();
     return [(ev.clientX-r.x)*W/r.width,(ev.clientY-r.y)*H/r.height];
   }
+  // An entry tap must never become the confirmation for the next sheet.
+  // The origin stays fixed through collection, backgrounding and redraws.
+  let sheetOrigin=-1;
+  function sheetTop(height,row,span,pref=(H-height)/2){
+    if(sheetOrigin<pref+row-16||sheetOrigin>pref+row+span+16)return pref;
+    const above=sheetOrigin-row-span-16;
+    return above>=12?above:Math.min(sheetOrigin-row+16,H-height-12);
+  }
   function act(id){
     try{applyAction(id);}
     finally{syncParcel();}
   }
   function applyAction(id){
-    if(shiftAction(id)||serviceAction(id))return;
+    if(deskAction(id)||shiftAction(id)||serviceAction(id))return;
     if(roadAction(id)||watchAction(id)||wishDispatch(id)||openingAction(id)||firstShopAction(id)||lifeAction(id)||convoyAction(id)||freightAction(id)||equipmentAction(id)||chamberAction(id)||growthAction(id)||guildAction(id)||rankAction(id)||worldAction(id)||counterAction(id))return;
     const contractFromMap=id==='offerShop'&&s.stage==='map'&&focus;
     if(contractFromMap)id=focus;
@@ -1009,6 +1019,7 @@
     canvas.style.cursor=hit(xy)?'pointer':'default';
     if(!pressed||pressed.pid!==e.pointerId)return;
     const moved=pressed.drag||Math.hypot(xy[0]-pressed.from[0],xy[1]-pressed.from[1])>6;
+    if((modal==='contract'||modal==='guildSign')&&moved)pressed.drag=true;
     if(modal==='watchView'&&pressed.id==='watchInspect'&&moved){
       pressed.drag=true;pressed.y=xy[1];nextFrame();return;
     }
@@ -1021,7 +1032,7 @@
     if(!modal&&moved&&((s.stage==='pot'&&/^pot[0-2]$/.test(pressed.id))||(s.stage==='sort'&&/^good[0-3]$/.test(pressed.id)))){
       pressed.drag=true;pressed.x=xy[0];pressed.y=xy[1];paintMove();return;
     }
-    if(!modal&&moved&&((pressed.id==='fix'&&introOrder()&&s.stage==='choose')||
+    if(!modal&&moved&&((['fix','raw'].includes(pressed.id)&&introOrder()&&s.stage==='choose')||
       (pressed.id==='hangGift'&&s.stage==='map'))){
       pressed.drag=true;pressed.x=xy[0];pressed.y=xy[1];nextFrame();return;
     }
@@ -1041,12 +1052,13 @@
     if(trackFinger(e,'end'))return;
     if(!pressed||pressed.pid!==e.pointerId)return;
     const p=pressed,release=local(e),to=hit(release)?.id;
+    if(modal!=='contract'&&modal!=='guildSign')sheetOrigin=release[1];
     if(!modal&&(s.stage==='making'||s.stage==='customer')){
       p.x=release[0];p.y=release[1];
       if(Math.hypot(p.x-p.from[0],p.y-p.from[1])>6)p.drag=true;
     }
     pressed=null;
-    if(p.goal!==dTouchKey(p.id)){nextFrame();return;}
+    if(p.goal!==dTouchKey(p.id)||((modal==='contract'||modal==='guildSign')&&(p.drag||Math.hypot(release[0]-p.from[0],release[1]-p.from[1])>10))){nextFrame();return;}
     if(modal==='watchView'&&p.id==='watchInspect'&&p.drag&&p.from[1]-p.y>26){act(p.id);return;}
     if(modal==='guild'&&p.drag&&/^person[0-5]$/.test(p.id)){
       if(to==='guildDrop'){
@@ -1061,6 +1073,7 @@
       else nextFrame();
       return;
     }
+    if(!modal&&s.continuous&&introOrder()&&openingRelease(p,to,release))return;
     if(!modal&&p.id==='fix'&&!p.drag&&introOrder()){motionMiss();return;}
     if(!modal&&p.drag&&(p.id==='hangGift'||p.id==='fix'&&introOrder())){
       if(p.id==='hangGift'&&to==='bun'||p.id==='fix'&&to==='item')act(p.id);
@@ -1121,6 +1134,7 @@
     if(!panAllowed(p)||!ready)return;
     ev.preventDefault();zoomTo(camera.z*Math.exp(-ev.deltaY*.0018),p);nextFrame();
   },{passive:false});
+  window.addEventListener('blur',()=>{pressed=null;releaseTouches();nextFrame();});
   window.addEventListener('resize',fit);
   window.__week=()=>{
     const {seed,...visible}=s;

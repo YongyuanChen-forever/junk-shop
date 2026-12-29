@@ -141,7 +141,9 @@
     const r=fx.row,base=groundEnd(),v=lip+(base-lip)*.52;
     const msg=s.continuous&&r.shipBonus?'船单已交付':plan?plan.gap?plan.label+'还差 '+plan.gap:'钱够了 · '+plan.label:
       fx.openRate?'每分 '+fx.openRate.was+' → '+fx.openRate.rate:'已入账';
-    sign(195,lip,295,34,w.name+'  +'+r.got+'  ·  '+msg,16);
+    if(s.continuous&&r.shipBonus){
+      sign(195,lip,266,38,'船单结清 · 钱包 '+(s.cash-r.got)+' → '+s.cash,17);
+    }else sign(195,lip,295,34,w.name+'  +'+r.got+'  ·  '+msg,16);
     const reveal=ease(clamp((t-430)/350));
     ctx.save();ctx.globalAlpha=reveal;
     const h=Math.min(98,base-lip-29);
@@ -158,7 +160,7 @@
       else if(q)roadIcon('story',xx-53,yy,54);
       else hourIcon(0,xx-53,yy);
       const title=offer?'下一单':bill?'看合约':gift.canHang?'挂'+gift.name:q?'帮街坊':can?'去明天':'回小镇';
-      const hint=offer?next.name+' +'+next.earn:bill?plan.label:gift.canHang?giftText(gift.source):q?q.action:s.continuous?'收营业款':can?wishNames[s.day+1]||'第 '+(s.day+1)+' 天':'逛一逛';
+      const hint=offer?next.name+' +'+next.earn:bill?plan.label:gift.canHang?giftText(gift.source):q?q.action:s.continuous?'看店铺':can?wishNames[s.day+1]||'第 '+(s.day+1)+' 天':'逛一逛';
       text(title,xx+25,yy-12,17,offer?green:paper,105);
       text(hint,xx+25,yy+13,15,offer?rust:gold,107);
       if(t>=650)target(key,xx-86,v-h*.5,172,h);

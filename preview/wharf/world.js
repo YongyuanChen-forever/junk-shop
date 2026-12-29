@@ -9,33 +9,38 @@
   };
   let topEdge=87;
   const groundEnd=()=>promenade?H:H-148,landHeight=()=>groundEnd()-topEdge;
-  const mapHeight=z=>landHeight()+(z-1)*585;
+  // Reserve space above the distant rooftops for the player controls.
+  const mapInset=z=>promenade?0:51*clamp((1.4-z)/.4);
+  const mapHeight=z=>landHeight()+(z-1)*585-mapInset(z);
+  const worldTop=()=>topEdge+camera.y+mapInset(camera.z);
   const pointOf=id=>{
     const [u,v]=sitesXY[id];
-    return [u*W*camera.z+camera.x,topEdge+v*mapHeight(camera.z)+camera.y];
+    return [u*W*camera.z+camera.x,worldTop()+v*mapHeight(camera.z)];
   };
   let pinching=false,anchor=null,morning=null,guidePoint=null,guideStarted=now();
-  let focus='',remember='',flight=null,manual=false,mapReady=false,mapH=0,arrival=null,promotion=null;
+  let selected='',focus='',remember='',flight=null,manual=false,mapReady=false,mapH=0,arrival=null,promotion=null;
+  function pickedShop(){return selected===focus?selected:'';}
   const expanded=()=>s.opened.length===3;
   const panAllowed=([x,y])=>!service&&!modal&&s.stage==='map'&&expanded()&&y>=topEdge&&y<groundEnd();
   function releaseTouches(){fingers.clear();pinching=false;anchor=null;}
   function resetMap(){
     topEdge=87;releaseTouches();camera.z=1;camera.x=0;camera.y=0;
-    focus='';remember='';flight=null;manual=false;mapReady=false;mapH=0;
+    selected=focus='';remember='';flight=null;manual=false;mapReady=false;mapH=0;
     morning=guidePoint=promotion=arrival=null;
   }
   function constrainCamera(){
     camera.x=clamp(camera.x,W*(1-camera.z),0);
-    camera.y=clamp(camera.y,landHeight()-mapHeight(camera.z),0);
+    camera.y=clamp(camera.y,landHeight()-mapInset(camera.z)-mapHeight(camera.z),0);
   }
   function cameraCenter(id){
     const [u,v]=sitesXY[id];
-    const z=id==='dock'?2.16:id==='staff'||id==='store'?1.74:2.18;
+    const z=id==='bun'?2.55:id==='dock'?2.16:id==='staff'||id==='store'?1.74:2.18;
     const h=mapHeight(z);
     return {z,x:clamp(W*(.5-u*z),W*(1-z),0),y:clamp(landHeight()*.45-v*h,landHeight()-h,0)};
   }
   function frameSite(id,snap=false){
     if(!sitesXY[id])return;
+    if(id!==selected)selected='';
     remember=focus=id;
     const to=cameraCenter(id);
     if(snap||quiet){Object.assign(camera,to);flight=null;}
@@ -43,7 +48,7 @@
     guideStarted=now();
   }
   function frameAll(){
-    manual=true;flight=null;focus='';
+    manual=true;flight=null;selected=focus='';
     Object.assign(camera,{z:1,x:0,y:0});
   }
   function cameraTick(q){
@@ -61,13 +66,13 @@
     }
   }
   function takeControl(){
-    roadPin=null;flight=null;focus='';manual=true;
+    roadPin=null;flight=null;selected=focus='';manual=true;
   }
   function zoomTo(z,at=[195,topEdge+landHeight()*.5]){
     const v=clamp(z,1,2.6),x=at[0],y=at[1]-topEdge;
     takeControl();
     camera.x=x-(x-camera.x)*v/camera.z;
-    camera.y=y-(y-camera.y)*mapHeight(v)/mapHeight(camera.z);
+    camera.y=y-mapInset(v)-(y-mapInset(camera.z)-camera.y)*mapHeight(v)/mapHeight(camera.z);
     camera.z=v;constrainCamera();
   }
   function pairGeometry(){
@@ -96,7 +101,7 @@
     if(fingers.size===2){
       const {dist,mid}=pairGeometry(),v=clamp(anchor.z*dist/anchor.dist,1,2.6);
       camera.x=mid[0]-(anchor.mid[0]-anchor.x)*v/anchor.z;
-      camera.y=mid[1]-topEdge-(anchor.mid[1]-topEdge-anchor.y)*mapHeight(v)/mapHeight(anchor.z);
+      camera.y=mid[1]-topEdge-mapInset(v)-(anchor.mid[1]-topEdge-mapInset(anchor.z)-anchor.y)*mapHeight(v)/mapHeight(anchor.z);
       camera.z=v;constrainCamera();nextFrame();
     }
     return true;
@@ -127,7 +132,11 @@
     }else if(id==='zoomIn'||id==='zoomOut')zoomTo(camera.z+(id==='zoomIn'?.55:-.55));
     else if(id==='follow'){
       manual=false;frameSite(appointment()?.site||remember||'bun');
-    }else if(game.businessSites.includes(id)&&id!==focus){
+    }else if(s.continuous&&(id==='saleBun'||id==='bun'&&focus==='bun'&&!occupiedLevel('bun'))){
+      manual=false;frameSite('bun',true);act('offerShop');return true;
+    }else if(game.businessSites.includes(id)){
+      selected=id;
+      if(id===focus)return false;
       manual=false;
       if(s.business.levels[id]){frameSite(id,true);return false;}
       frameSite(id);
@@ -136,6 +145,7 @@
     music.cue('tap');guard=now()+155;nextFrame();return true;
   }
   function followTrade(before,id){
+    if(id==='deliver'||/^buy[A-Z]|^up[A-Z]|^hire/.test(id))selected='';
     if(before.stage==='map'||s.stage!=='map')releaseTouches();
     if(id==='deliver'&&s.milestones.ownSites.length>before.milestones.ownSites.length){
       const was=game.guild(before).rate,rate=game.guild(s).rate;
@@ -197,7 +207,7 @@
   function mapTools(q,g){
     riverHeader(g);
     const wide=camera.z<=1.05&&!focus;
-    const edge=wide?topEdge-(g.rate?14:24):topEdge;
+    const edge=wide?topEdge-5:topEdge;
     if(!s.continuous&&s.day<=7&&focus&&!flight){
       const caption=shortWeek()&&game.businessSites.includes(focus)?landmarks[focus]:'河灯会';
       sign(195,topEdge+31,156,39,'',16,'#872f19');
@@ -206,8 +216,9 @@
       text(lamps()+'/7 ›',238,topEdge+31,16,paper,52);
       target('wishBook',113,topEdge+3,164,54);
     }else if(focus&&game.businessSites.includes(focus)&&!flight){
-      const label=landmarks[focus]+(occupiedLevel(focus)?' · '+occupiedLevel(focus)+'级':'');
-      sign(195,topEdge+31,148,36,label,17,occupiedLevel(focus)?green:'#7e3c1b');
+      const lv=occupiedLevel(focus);
+      const state=focus==='bun'&&lv?(s.business.staff.bun?'店员当班':s.milestones.breakfast?'营业中':'待开张'):lv?lv+'级':'';
+      sign(195,topEdge+31,164,36,landmarks[focus]+(state?' · '+state:''),16,lv?green:'#7e3c1b');
     }
     if(wide){
       shade(4,2,()=>rounded(129,edge+12,132,39,18,'#133f35ee','#ffe7b6',1.5));
@@ -222,14 +233,16 @@
         star(x+32,edge+19,6,gold);
       }else if(id==='stall')facade('shop',1,x+21,edge+46,35,33);
       else mapMark(x+23,edge+31,wide);
-      text(label,x+61,edge+32,17,green,49);target(id,x-3,edge+2,98,54);
+      text(label,x+61,edge+32,17,green,49);target(id,x-3,edge+2,98,59);
     }
-    for(const [id,cy] of [['zoomIn',groundEnd()-96],['zoomOut',groundEnd()-40]]){
-      shade(4,2,()=>circle(355,cy,20,'#143f39e8','#ffe9ab',1.7));
+    for(const [id,cy] of [['zoomIn',groundEnd()-101],['zoomOut',groundEnd()-40]]){
+      if(wide&&id==='zoomOut')continue;
+      const x=wide?195:355,y=wide?groundEnd()-33:cy;
+      shade(4,2,()=>circle(x,y,20,'#143f39e8','#ffe9ab',1.7));
       const col=(id==='zoomIn'?camera.z<2.595:camera.z>1.005)?paper:'#a6af92';
-      line([[347,cy],[363,cy]],col,3);
-      if(id==='zoomIn')line([[355,cy-8],[355,cy+8]],col,3);
-      target(id,328,cy-27,56,54);
+      line([[x-8,y],[x+8,y]],col,3);
+      if(id==='zoomIn')line([[x,y-8],[x,y+8]],col,3);
+      target(id,x-30,y-30,60,60);
     }
   }
   function storeLight(shop,x,y){
@@ -252,10 +265,27 @@
       check(px+19,y+60,9);
     }
   }
+  // Hit the actual rendered roof, sign and sill. Only the visible
+  // foreground can win a shared pixel. UI targets have already been added.
+  function doorTargets(buildings,ceiling,floor){
+    for(let i=buildings.length-1;i>=0;i--){
+      const door=buildings[i],{cx,foot,w,h,id}=door;
+      const half=Math.max(27,w*.5),pad=Math.max(2,(54-h)/2);
+      const x=Math.max(0,cx-half),right=Math.min(W,cx+half);
+      const y=Math.max(ceiling,foot-h-pad),bottom=Math.min(floor,foot+pad);
+      // A thin slice behind the HUD or at the edge is scenery, not a tiny button.
+      if(right-x>=53.999&&bottom-y>=53.999)hits.push({id,x,y,w:right-x,h:bottom-y,door});
+    }
+  }
+  function doorHit({door:b},x,y){
+    const v=(b.foot-y)/b.h;
+    const span=v>.76?.31:v>.6?.43:v<.32?.44:.5;
+    return Math.abs(x-b.cx)<=Math.max(27,b.w*span);
+  }
   function mapLandmarks(q,g){
-    const {z}=camera,base=groundEnd();
+    const base=groundEnd();
     ctx.save();ctx.beginPath();ctx.rect(0,topEdge,W,base-topEdge+3);ctx.clip();
-    streetView(g);
+    const buildings=streetView(g);
 
     rounded(0,base-68,W,68,0,grad(base-68,68,'#17261a00','#15352b73'));
     for(const id of s.business.owned){
@@ -263,7 +293,6 @@
       if(a>-48&&a<438&&b>topEdge-55&&b<base+40)storeLight(game.business(s,id),a,b);
     }
 
-    let cashBottom=0;
     if(focus){
       const [a,b]=pointOf(focus),place=game.business(s,focus);
       if(!flight||stamp-flight.at>300){
@@ -277,15 +306,14 @@
           }
         }
         if(!place)sign(clamp(a,82,308),clamp(b+62,topEdge+84,base-30),110,37,label,18,'#753819');
-        if(!q&&place?.owned&&g.sites.length===1&&g.amount&&!flight){
+        if(!s.continuous&&!q&&place?.owned&&g.sites.length===1&&g.amount&&!flight){
           const y=Math.max(topEdge+87,b-111);
-          cashBottom=y+28;
           const x=clamp(a,74,316);
           shade(4,2,()=>rounded(x-63,y-20,126,40,19,'#783512','#ffeb9e',2));
           token(x-41,y+2*waver(315),13);text('收账 '+g.amount,x+13,y,17,paper,84);
           target('cashbox',x-64,y-27,128,54);
         }
-        if(q?.site===focus||!q&&focus==='bun'&&!place?.owned&&s.day===1){
+        if(q?.site===focus||!s.continuous&&!q&&focus==='bun'&&!place?.owned&&s.day===1){
           const py=Math.max(topEdge+86,b-(place?.owned?111:83));
           if(q&&(s.day===3||s.day===4))wishPin(a+35,b);
           else if(q&&s.day<=7)dayInvite(a,py);else questPin(a,py);
@@ -295,7 +323,7 @@
     ctx.restore();
     mapTools(q,g);
     if(g.rate&&focus&&!flight&&!teaPlan(base))guildDoor(g,q,base);
-    if(focus&&!flight&&q?.site!==focus)counterGuest(g,base);
+    if(focus&&!flight&&q?.site!==focus&&(!s.continuous||s.milestones.breakfast))counterGuest(g,base);
     if(!focus&&camera.z<=1.05){
       const [a,b]=pointOf('dock');
       if(a>145&&a<245){
@@ -307,21 +335,7 @@
       const {x,y,cx,span}=guidePoint;
       target('task',span?cx-span/2:x-27,y-27,span||54,54);
     }
-    for(const id of game.businessSites){
-      const [a,b]=pointOf(id),main=focus===id;
-      const half=main?124:Math.min(87,46*z);
-      const left=Math.max(0,a-half);
-      let cap=Math.max(topEdge,b-(main?(q?.site===id?55:122):Math.min(59,31*z)));
-      const wide=z<=1.05&&!focus;
-      const end=Math.min(base,main?Math.max(b+104,topEdge+camera.y+facades[id][1]*mapHeight(z)+10):b+(wide&&b<topEdge+83?(id==='wheat'?44:40):Math.min(58,34*z)));
-      let right=Math.min(a+half,W);
-      // Include the first steamer pin in the same doorway. Keep chrome outside every shop.
-      if(main&&cashBottom)cap=Math.max(cap,cashBottom);
-      if(main&&guidePoint&&!q)cap=Math.min(cap,guidePoint.y-27);
-      cap=Math.max(cap,topEdge+(wide?(g.rate?40:34):58));
-      if(end>base-123)right=Math.min(328,right);
-      if(right-left>=54&&end-cap>=54)target(id,left,cap,right-left,end-cap);
-    }
+    doorTargets(buildings,topEdge+(focus?55:mapInset(camera.z)),base-2);
     if(q&&focus===q.site&&!game.businessSites.includes(focus)){
       const [a,b]=pointOf(focus);target('task',a-78,b-50,156,132);
     }
@@ -419,6 +433,15 @@
       return;
     }
     shade(6,-2,()=>rounded(-1,y,W+2,176,21,grad(y,150,'#fffae8','#f6e4bf'),'#b6834b',1.3));
+    if(s.continuous&&(!focus||focus==='bun')){
+      const shop=game.business(s,'bun');
+      token(42,y+36,14);
+      const note=shop.owned?'做好第一单，开始持续进账':'店价 '+shop.price+'   ·   留 '+shop.reserve+' 周转';
+      text(note,208,y+36,19,green,306);
+      button('roadBook',13,y+71,104,65,'手册','beige',-1,17);
+      button(shop.owned?'bun':'saleBun',128,y+71,249,65,shop.owned?'进店选早餐':'看早餐店合约','gold',-1,19);
+      return;
+    }
     roadBar(y+3,368,rose?title:null);
     const alt=can?'next':auto?'delegate':q&&!occupied?'task':'';
     const other=can?(first?'先不买':'明天'):auto?'托管一天':q?s.day===9?'联营 120':'去'+landmarks[q.site]:'';
@@ -435,7 +458,6 @@
     livingTick();
     if(edge!==topEdge){topEdge=edge;mapH=0;}
     cameraTick(q);
-    if(promenade){streetView(g);scenicTools();return;}
+    if(promenade){scenicTools(streetView(g));return;}
     mapLandmarks(q,g);storyCard(q);morningFlight();guildFlight(g);
   }
-

@@ -14,10 +14,46 @@
   const occupiedLevel=id=>s.business.levels[id]||0;
   const levelCaption=(id,n)=>n===1?'一层小铺':n===2?'二层商楼':
     ['bun','noodle','tea'].includes(id)?'三层酒楼':'三层商阁';
+  // 220 units from left eave to right eave, anchored to the shop sill.
+  function bunCounter(n,x,foot,w){
+    if(w<58)return;
+    const busy=s.milestones.breakfast,staff=!!s.business.staff.bun;
+    const timber='#67341e';
+    trans(x-w*.06,foot,0,()=>{
+      ctx.scale(w/220,w/220);
+      if(!n){
+        rounded(-63,-73,126,63,3,'#603621',timber,2);
+        for(let j=0;j<8;j++){
+          const a=-61+j*15.4;
+          rounded(a,-71,14,59,1,grad(-71,60,'#72361b','#bc6933'),timber,1);
+          line([[a+3,-50],[a+3,-16]],'#f7ba664f',1.7);
+        }
+        for(const d of [-1,1]){
+          rounded(49*d-10,-30,21,6,2,timber);
+          circle(44*d,-27,1.7,gold);
+          circle(d*8,-23,4,null,'#eeb264',2);
+        }
+        // Rolled canvas exposes the shuttered entrance.
+        for(let j=0;j<13;j++)rounded(-80+j*12,-73,12.4,14,3,j%2?'#eed9ac':'#9a4026','#7e3f21',.9);
+        if(w>106)sign(0,-42,84,28,'待接手',16,green);
+      }else if(n===1){
+        glow(-18,-38,busy?47:30,busy?'#ffac3373':'#ffce6a40');
+        if(staff){
+          ctx.save();
+          ctx.beginPath();ctx.rect(-53,-81,106,52);ctx.clip();
+          drawWalker(6,10,-11,51,stamp,quiet,1,false);
+          ctx.restore();
+          rounded(-21,-30,55,7,2,'#b26732',timber,1.3);
+          line([[-20,-29],[32,-29]],'#ffd47d',2);
+        }
+      }
+    });
+  }
   function facade(id,n,x,foot,maxW,maxH,opening=1){
     const sheet=facades[id],art=sprites[sheet[0]];
     const [l,t,sw,sh]=sheet[Math.max(n,1)+1];
     const k=Math.min(maxW/sw,maxH/sh),w=k*sw,h=k*sh;
+    oval(x+w*.078,foot+h*.012,w*.49,h*.076,'#68371d3d');
     oval(x,foot-h*.024,w*.49,h*.073,'#75431749');
     oval(x,foot-h*.024,w*.387,h*.05,'#48270f55');
     ctx.save();
@@ -25,10 +61,20 @@
       ctx.beginPath();ctx.rect(x-w*.55,foot-h*opening,w*1.1,h*opening+3);ctx.clip();
     }
     const d=2;
-    if(!n&&(id==='bun'||id==='tea'))ctx.globalAlpha*=.78;
+    // The original sheet includes a puff of steam in its first roof sign.
+    // Reveal it only once this counter has actually served breakfast.
+    if(id==='bun'&&n<=1&&!s.milestones.breakfast){
+      const a=x-w/2,b=foot-h;
+      ctx.beginPath();ctx.moveTo(a-2,b-2);
+      for(const [u,v] of [[159,-3],[159,37],[172,52],[194,57],[283,57],[283,251],[-3,251]])
+        ctx.lineTo(a+u*k,b+v*k);
+      ctx.clip();
+    }
+    if(!n&&id==='tea')ctx.globalAlpha*=.82;
     ctx.drawImage(art,l-d,t-d,sw+d*2,sh+d*2,x-w/2-d*k,foot-h-d*k,w+d*k*2,h+d*k*2);
     ctx.restore();
-    if(!n&&(id==='bun'||id==='tea')&&w>106&&x>40&&x<W-40&&foot-h*.21>topEdge+67&&foot-h*.21<groundEnd()-16){
+    if(id==='bun'&&opening===1)bunCounter(n,x,foot,w);
+    if(!n&&id==='tea'&&w>106&&x>40&&x<W-40&&foot-h*.21>topEdge+67&&foot-h*.21<groundEnd()-16){
       const yy=foot-h*.21;
       for(const k of [-1,1])trans(x,yy,k*.23,()=>{
         rounded(-w*.3,-6,w*.6,13,3,'#ac7545','#633821',1.5);
@@ -36,11 +82,12 @@
       });
       sign(x,yy,70,27,'待接手',14,'#6c4025');
     }
-    if(n&&id==='bun'&&w>105&&opening===1&&!quiet){
+    if(n&&id==='bun'&&s.milestones.breakfast&&w>65&&opening===1){
       for(let i=0;i<3;i++){
-        const p=(stamp/2100+i/3)%1;
+        const p=((quiet?.17:stamp/2100)+i/3)%1;
         ctx.save();ctx.globalAlpha=.72*(1-p);
-        const a=x+8+11*i,b=foot-h*.86-p*h*.19;
+        const a=x+(8+11*i)*w/220,b=foot-h*.86-p*h*.19;
+        ctx.translate(a,b);ctx.scale(w/220,w/220);ctx.translate(-a,-b);
         ctx.beginPath();ctx.moveTo(a,b);
         ctx.bezierCurveTo(a-13,b-8,a+10,b-13,a-1,b-26);
         ctx.strokeStyle=paper;ctx.lineWidth=3.7;ctx.stroke();ctx.restore();
@@ -72,15 +119,26 @@
     }
   }
   function streetView(g){
-    const {x,y,z}=camera,w=W*z,h=mapHeight(z),top=topEdge+y,base=groundEnd();
+    const {x,z}=camera,w=W*z,h=mapHeight(z),top=worldTop(),base=groundEnd();
     // Keep the atlas grid stable at rest without interfering with smooth scrolling.
     if('imageSmoothingEnabled' in ctx)ctx.imageSmoothingEnabled=true;
     if('imageSmoothingQuality' in ctx)ctx.imageSmoothingQuality='high';
     const snap=v=>Math.round(v*scale)/scale;
     const atRest=!flight&&!pinching&&!pressed?.pan;
     ctx.drawImage(sprites.world,atRest?snap(x):x,atRest?snap(top):top,w,h);
+    // Ease contrast on distant orchards and grade the bank in warm morning light.
+    const far=grad(topEdge,landHeight()*.6,'#ffefc570','#ffefc500');
+    rounded(0,topEdge,W,landHeight(),0,far);
+    if(focus){
+      rounded(0,topEdge,W,landHeight(),0,'#244f3926');
+      const [dx,dy]=pointOf(focus);
+      glow(dx,dy,174,'#fff3b76b');
+    }
     // The channel between the bridge and the lower piers is open water.
+    ctx.save();ctx.globalAlpha*=.68;
     riverBlossoms(atRest?snap(x):x,atRest?snap(top):top,w,h);
+    ctx.restore();
+    if(mapInset(z)>0)rounded(0,topEdge,W,mapInset(z)+1,0,'#205446');
     const [dx,dy]=pointOf('dock');
     if(dx+w*.23>0&&dx-w*.23<W&&dy+h*.083>topEdge&&dy-h*.10<base){
       liveHarbor(dx,dy,w,h,g);
@@ -88,17 +146,35 @@
     if(promenade||g.rate)riverSkiff(x,top,w,h);
     const buildings=[];
     for(const id of ['wheat','milk','fruit','bun','noodle','flower','tea','camera','robot','shop']){
-      const [cx,cy]=pointOf(id),foot=top+facades[id][1]*h,level=occupiedLevel(id);
+      const [u]=pointOf(id),vFoot=top+facades[id][1]*h,level=occupiedLevel(id);
+      const cx=atRest?snap(u):u,foot=atRest?snap(vFoot):vFoot;
       if(cx+w*.167<0||cx-w*.167>W||foot+h*.052<topEdge||foot-h*.212>base)continue;
       const active=focus===id;
       const width=w*[.215,.236,.265,.289][level];
       const height=Math.min(h*[.142,.153,.175,.192][level],foot-top-5);
-      const v=facade(id,level,atRest?snap(cx):cx,atRest?snap(foot):foot,width,height);
+      const v=facade(id,level,cx,foot,width,height);
       buildings.push({id,cx,foot,w:v.w,h:v.h,level});
-      if(level) {
-        const ht=clamp(v.w*.22,13,51);
-        shopQueue(id,level,cx,foot+ht*.57,ht,active?5:z>1.48?3:2);
+      if(level){
+        const manager=g.sites.find(a=>a.id===id)?.manager;
+        if(manager>=0&&v.w>110&&(id==='bun'||id==='tea')){
+          const pair=id==='bun'&&s.business.staff.bun;
+          const left=cx-v.w*(pair?.166:.095);
+          const size=v.w*.166,ledge=foot-v.w*.139;
+          chiefFigure(manager,left,ledge,size);
+          rounded(left-size*.55,ledge-1,size*1.1,6,2,'#aa5b21','#66321c',1.3);
+          line([[left-size*.52,ledge],[left+size*.52,ledge]],'#ffce75',1.5);
+        }
+        const ht=clamp(v.w*.18,13,48);
+        shopQueue(id,level,cx,foot+ht*.42,ht,active?5:z>1.48?3:2);
       }
+    }
+    // The carrier crosses behind the wagon and the front railing.
+    if(promenade||g.rate){
+      const p=quiet?.56:(streetTime/14200)%2;
+      const u=.345+.346*(p<1?p:2-p),a=u*1024-532;
+      const dx=x+w*u,dy=top+h*(bridgeRoad(a)-6)/1536;
+      if(dx>-44&&dx<W+44&&dy>topEdge&&dy<base+58)
+        drawWalker(3,dx,dy,Math.min(w*.057,h*.044),stamp,quiet,p<1?1:-1,true);
     }
     deliveryLane(x,top,w,h,g,false);
     if(promenade||g.sites.length>=2)deliveryLane(x,top,w,h,g,true);
@@ -120,18 +196,19 @@
       if(!b.level||focus===b.id)continue;
       const mark=g.sites.find(a=>a.id===b.id);
       if(!focus&&mark?.active){
-        const ax=clamp(b.cx,50,340),ay=b.foot-b.h*.15;
+        const ax=b.cx,ay=b.foot+5;
         rounded(ax-31,ay-11,62,22,11,'#10382cf5','#ffeda4',1);
         if(mark.manager>=0)chiefPortrait(mark.manager,ax-21,ay,24);
         else token(ax-20,ay,7.5);
         text('+'+mark.rate,ax+8,ay,14,paper,39);
       }else circle(b.cx-b.w*.32,b.foot-b.h*.52,6.5,green,gold,1.5);
     }
+    return buildings;
   }
-  function shopLandscape(id,x,y,w,h){
+  function shopLandscape(id,x,y,w,h,anchor=.91,minWidth=425){
     const [u]=sitesXY[id],foot=facades[id][1],a=sprites.world;
-    const sw=Math.min(665,Math.max(425,w/h*310)),sh=sw*h/w;
-    const left=clamp(u*1024-sw*.5,0,1024-sw),top=clamp(foot*1536-sh*.91,0,1536-sh);
+    const sw=Math.min(665,Math.max(minWidth,w/h*310)),sh=sw*h/w;
+    const left=clamp(u*1024-sw*.5,0,1024-sw),top=clamp(foot*1536-sh*anchor,0,1536-sh);
     ctx.drawImage(a,left,top,sw,sh,x,y,w,h);
     ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
     bankRail(x-left*w/sw,y-top*h/sh,1024*w/sw,1536*h/sh);
@@ -150,12 +227,18 @@
   }
   function storefrontArt(id,x,y,w,h,kind='card',level=occupiedLevel(id)){
     ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
-    shopLandscape(id,x,y,w,h);
-    const hero=kind==='hero',counter=kind==='counter',board=kind==='guild';
-    const cx=x+w*(board?.46:.5),feet=y+h*(hero?.85:board?.81:counter?.87:.93);
+    const hero=kind==='hero',counter=kind==='counter',board=kind==='guild',pair=kind==='pair';
     const size=level===3?1:level===2?.89:.77;
-    const mw=w*(hero?.86:board?.68:.72)*size;
-    const mh=h*(hero?.785:counter?.665:board?.68:.837)*size;
+    const mw=pair?w*.93:w*(hero?.86:board?.68:.72)*size;
+    const mh=pair?Math.max(48,h-74):h*(hero?.785:counter?.665:board?.68:.837)*size;
+    const cx=x+w*(board?.46:.5);
+    let feet=y+h*(hero?.85:board?.81:counter?.87:.93);
+    if(pair){
+      const [,,sw,sh]=facades[id][Math.max(level,1)+1];
+      feet=y+(h+Math.min(mh,mw*sh/sw)+10)/2;
+      shopLandscape(id,x,y,w,h,(feet-y)/h,300);
+      rounded(x,y,w,h,0,grad(y,h*.62,'#ffedc588','#ffedc500'));
+    }else shopLandscape(id,x,y,w,h);
     const construction=counter&&/^up[A-Z]/.test(fx?.id)&&age()<1640;
     if(construction){
       const t=age()/1640;

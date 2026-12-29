@@ -47,15 +47,15 @@
     });
     rounded(17,base+154,356,84,14,green,'#d1a85c',1.5);
     lineDivider();
-    text('全镇每分钟',107,base+175,15,paper);
+    text('持续 · 全镇每分钟',107,base+175,15,paper);
     text(g.rate+' → '+(g.rate+offer.gain),107,base+210,23,gold,150);
-    text('船单一次加价',282,base+175,15,paper);
+    text('仅本单 · 交货加价',282,base+175,15,paper);
     text('+'+line.shipBonus+' 金币',282,base+210,22,gold,146);
     text('开通花 '+line.fee+' · 钱包 '+s.cash+(left>=0?' · 付后剩 '+left:''),195,base+259,16,green,346);
     const ready=offer.ready;
     text(ready?'周转金至少留 '+reserve:hint,195,base+281,15,ready?ink:rust,351);
-    button('guildBack',16,H-61,115,51,'回小镇','beige',-1,17);
-    button(id,140,H-61,234,51,label,ready?'gold':'jade',-1,18);
+    button('guildBack',16,H-65,115,55,'回小镇','beige',-1,17);
+    button(id,140,H-65,234,55,label,ready?'gold':'jade',-1,18);
     function lineDivider(){rounded(194,base+165,1,63,0,'#ffecac75');}
   }
   function firstTicket(g,base){
@@ -65,9 +65,10 @@
     circle(76,base+108,43,'#e6c48e','#fffcde',2);
     workArt(o.job,76,base+108,89);
     text(a.name+' · '+o.name,135,base+82,19,green,214,'left');
-    text('交货收 '+job.earn+' 金币',135,base+111,18,rust,216,'left');
+    token(148,base+111,11);
+    text('合计到账 '+job.earn,167,base+111,19,rust,180,'left');
     text('已含船单加价 +'+o.bonus,135,base+139,15,ink,214,'left');
-    text(g.pending>1?'另有 '+(g.pending-1)+' 单排队 · 先做这一单':'进店选这道手作，做好自动交给顾客',195,base+185,15,ink,348);
+    text(g.pending>1?'另有 '+(g.pending-1)+' 单排队 · 先做这一单':'点对应的手作，做好自动交付',195,base+185,15,ink,348);
     button(g.routes[g.completed]?'nextPort':'guildBack',16,H-70,125,55,g.routes[g.completed]?'看下一站':'回小镇','beige',-1,17);
     button('shipNow',150,H-70,224,55,'去做船单  ›','gold',-1,20);
   }
@@ -179,10 +180,10 @@
     rounded(12,9,87,40,15,pressed?.id==='guild'?bright:paper);
     line([[30,23],[24,29],[30,35]],green,2);
     text('回商号',62,29,16,green);
-    target('guild',3,0,106,58);
+    target('guild',3,0,106,59);
     type('沿河跑商',186,29,22,paper,700,'kai');
     rounded(266,9,113,40,18,pressed?.id==='fleetView'?bright:paper);
-    text('船队 '+fleetCount(n)+' 艘 ›',322,29,16,green,103);target('fleetView',260,0,129,57);
+    text('船队 '+fleetCount(n)+' 艘 ›',322,29,16,green,103);target('fleetView',260,0,129,59);
     const notice=recent&&(quiet||t<1420)?g.routes[n-1].name+'通航！':n+' / '+g.routes.length+' 站';
     text(notice+'    商路 +'+g.bonus+'%    每分 '+g.rate,138,67,15,bright,253);
     token(289,67,9);type(s.cash,335,67,16,paper,700,'num','center',66);

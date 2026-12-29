@@ -13,14 +13,25 @@
     if(st==='crafts'){
       const shop=game.business(s,s.business.site);
       const cargo=game.guild(s).order;
-      if(cargo?.site===shop.id)return tap(aim(cargo.job,0,-22));
+      const dish=job=>aim(job,0,-22,Math.max(0,hits.filter(h=>h.id===job).length-1));
+      if(cargo?.site===shop.id)return tap(dish(cargo.job));
       if(!shop.owned&&shop.canBuy&&!shop.open)return tap(aim(shop.action,-131,0));
-      if(shop.open&&!shop.jobs.some(j=>j.learned))return {choices:shop.jobs.map(j=>aim(j.id,0,-22)).filter(Boolean)};
+      if(shop.open&&!shop.jobs.some(j=>j.learned))return {choices:shop.jobs.map(j=>dish(j.id)).filter(Boolean)};
       return null;
     }
     if(st==='map'){
       if(flight||pinching)return null;
-      if(s.continuous&&expanded()&&!manual&&qGuide()&&a('roadBook'))return tap(guideTarget('roadBook'));
+      if(s.continuous&&expanded()){
+        if(!qGuide())return null;
+        // Use the visible action (including a deliberately selected shop),
+        // never the manual or the background building behind its button.
+        const keys=s.milestones.breakfast?['shopVisit','hangGift','dMain']:['saleBun','bun'];
+        for(const key of keys){
+          const boxes=hits.filter(h=>h.id===key);
+          if(boxes.length)return tap(aim(key,0,0,boxes.length-1));
+        }
+        return null;
+      }
       if(!expanded()){
         const choices=['camera','robot'].map(guideTarget).filter(Boolean);
         return choices.length===1?tap(choices[0]):{choices};
@@ -60,7 +71,12 @@
       return move(aim(id,-72,-10),aim(id,72,-10));
     }
     if(st==='sell')return move(a('item'),[100,deskStart()-77]);
-    if(st==='choose')return introOrder()?move(a('fix'),a('item')):many(['raw','fix']);
+    if(st==='choose'){
+      if(s.continuous&&introOrder()&&stamp-tryAt<2300){
+        return inspection?move(a('fix'),a('item')):move(a('item'),[100,deskStart()-77]);
+      }
+      return many(['raw','fix']);
+    }
     if(st==='sort'||st==='assistSort'||st==='teaTray'){
       const store=st==='sort',list=store?game.list(s):game.packList(s);
       const found=list.find(n=>a((store?'good':'pack')+n));
@@ -111,7 +127,8 @@
     if(!hint)return;
     const ell=Math.max(0,stamp-guideStarted);
     // Show the task first. A hint appears only if the player pauses.
-    const wait=jump?0:s.day===1?3000:1650;
+    const demo=introOrder()&&(s.stage==='choose'||s.stage==='sell')&&stamp-tryAt<2300;
+    const wait=jump||demo?0:s.day===1?3000:1650;
     if(ell<wait||(!jump&&quiet))return;
     if(jump){
       for(const pt of hint.choices||[hint.to]){
