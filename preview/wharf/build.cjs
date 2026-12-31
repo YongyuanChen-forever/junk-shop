@@ -1,8 +1,9 @@
 'use strict';
 // Offline browser preview only. Retain the immutable V7 engine, music and painter credits.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const root=path.resolve(__dirname,'../..'),out=path.join(root,'artifacts/v101');
-const name='我的破烂小店-V10.1.html',manifest=[];
+const a1=process.argv.includes('--a1'),quick=a1&&process.argv.includes('--quick');
+const root=path.resolve(__dirname,'../..'),out=path.join(root,a1?'artifacts/a1':'artifacts/v101');
+const name=a1?(quick?'quick.html':'full.html'):'我的破烂小店-V10.1.html',manifest=[];
 const hash=(data,enc='hex')=>crypto.createHash('sha256').update(data).digest(enc);
 const record=(p,data)=>manifest.push({file:path.relative(root,p).replaceAll('\\','/'),bytes:data.length,sha256:hash(data)});
 function load(name){
@@ -30,7 +31,12 @@ for(const id of ['east','hills','market','farmsteads','workshops','harbor','merc
 art('world','art/banks.png');
 load('build.cjs');
 const script=f=>load(f+'.js').toString('utf8');
-const play=script('play').replace('  // SPRING_PAINTER',()=>script('../spring/painter'))
+if(a1){
+  for(const [id,file] of [['afu','afu'],['hearthArt','breakfast-atlas'],['stoveRoom','room']])
+    art(id,'a1/'+file+'.png');
+  load('a1/compose.cjs');
+}
+let play=script('play').replace('  // SPRING_PAINTER',()=>script('../spring/painter'))
   .replace('  // SPRING_AMBIENCE',()=>script('../spring/ambience'))
   .replace('  // BRIDGE_SCENES',()=>script('scenes'))
   .replace('  // RIVER_MAP',()=>script('street'))
@@ -44,6 +50,7 @@ const play=script('play').replace('  // SPRING_PAINTER',()=>script('../spring/pa
   .replace('  // WORKBENCH',()=>script('workbench'))
   .replace('  // WAYFINDER',()=>script('guide'))
   .replace('  // BRIDGE_INPUT',()=>script('../bridge/input'));
+if(a1)play=require('./a1/compose.cjs')(play,script,quick);
 const scripts=['const TownFiles='+JSON.stringify(assets)+';',...['../town/rules','../week/week','../bridge/bridge','wharf','empire','business','ranks','guild','../atelier/model','../week/sound'].map(script),play];
 const pins=[],tags=scripts.map(source=>{
   const code=source.replace(/\r\n?/g,'\n').replace(/<(?=\/script)/gi,'\\x3c');
@@ -54,5 +61,5 @@ const pins=[],tags=scripts.map(source=>{
 const html=load('index.html').toString('utf8').replace('HASHES',()=>pins.join(' ')).replace('<!--BUNDLE-->',()=>tags.join('\n'));
 fs.mkdirSync(out,{recursive:true});
 const file=path.join(out,name);fs.writeFileSync(file,html);record(file,Buffer.from(html));
-fs.writeFileSync(path.join(out,'manifest.json'),JSON.stringify({type:'offline-v101',manifest},null,2));
+fs.writeFileSync(path.join(out,a1?name+'.json':'manifest.json'),JSON.stringify({type:a1?'offline-kitchen-a1':'offline-v101',manifest},null,2));
 console.log(manifest.at(-1));
