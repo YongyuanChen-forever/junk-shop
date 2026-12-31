@@ -13,14 +13,15 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT/'tmp/round/contract'
 SLOTS = json.loads((ROOT/'artifacts/v10/rules/fixtures.json').read_text(encoding='utf8'))
-KEY = 'hejie-continuous-v100'
+KEY = 'hejie-continuous-a1'
 COLLECT = 'dContractCollect'
 SIGN = 'signContract'
 SIZES = {320:568,390:844,430:932}
 
 
 class Trial:
-    def __init__(self, edge, path, width, seed, delay=10000000):
+    def __init__(self, edge, path, width, seed, delay=10000000, before=False):
+        self.key = 'hejie-continuous-v100' if before else KEY
         self.traces = []
         self.shots = {}
         self.errors = []
@@ -31,7 +32,7 @@ class Trial:
             device_scale_factor=1, is_mobile=True, has_touch=True, offline=True)
         p.on('pageerror', lambda e:self.errors.append(str(e)))
         p.add_init_script("if(!localStorage.length)localStorage.setItem(..."+
-            json.dumps([KEY,json.dumps(self.slot)])+")")
+            json.dumps([self.key,json.dumps(self.slot)])+")")
         p.clock.install(time=datetime.fromtimestamp((self.start-2000)/1000,tz=timezone.utc))
         p.clock.pause_at(datetime.fromtimestamp(self.start/1000,tz=timezone.utc))
         # Business time is fixed. RAF, gesture thresholds and animation times advance.
@@ -54,12 +55,12 @@ class Trial:
         assert not self.errors,self.errors
 
     def state(self):
-        return self.page.evaluate("""() => {
-          const s=__week(), g=s.shopIncome, e=JSON.parse(localStorage.getItem('hejie-continuous-v100'));
+        return self.page.evaluate("""key => {
+          const s=__week(), g=s.shopIncome, e=JSON.parse(localStorage.getItem(key));
           return {at:performance.now(), now:Date.now(), cash:s.cash, pending:g.amount, rate:g.rate,
             stage:s.stage, modal:s.modal, owned:s.business.owned, levels:s.business.levels,
             staff:s.business.staff, events:e.events, hits:s.hits, times:e.times, diskError:s.diskError}
-        }""")
+        }""",self.key)
 
     def mark(self,action,xy=None):
         info = self.state()
@@ -232,7 +233,7 @@ def play(build,before):
             if not before and w==390:cases.append('requote')
             for k in cases:
                 t=Trial(edge,path,w,'before-hire' if k=='hire' else 'after-hire',
-                        160000 if k=='requote' else 10000000)
+                        160000 if k=='requote' else 10000000, before=before)
                 t.mode=mode
                 try:
                     if isinstance(k,int):t.buy(k,before)

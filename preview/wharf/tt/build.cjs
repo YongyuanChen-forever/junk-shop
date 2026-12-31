@@ -1,5 +1,5 @@
 'use strict';
-// Local development build only. Web UI and older Douyin projects remain unchanged.
+// Local production build. Share the breakfast scene with the ordinary offline build.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const project=path.resolve(__dirname,'../../..');
 const out=path.join(project,'douyin-v73'); // Keep the existing IDE project path.
@@ -90,6 +90,7 @@ const singleHost=between(read('../../dealer/tt/runtime.js'),'  function play(not
   .replace('active=null, music=null, touch=null','active=null, touch=null')
   .replace('      if(music){try{music.stop();}catch(_){}}','')
   .replace('if(tt.onShow)tt.onShow(()=>','services.bind(()=>')
+  .replace("warning.textContent='图片未载入，请重新进入'","if(!m.file.startsWith('breakfast/'))warning.textContent='图片未载入，请重新进入'")
   .replace('Math.min(886','Math.min(880');
 const runtime=between(singleHost,'  function dispatch(name,event){','  function bind(hide,show){',read('pointers.js')+'\n');
 const shopFiles=['service-config.js','ads.js','purchase.js','services.js'].map(f=>read('../../bridge/tt/'+f));
@@ -97,7 +98,6 @@ const initServices='const services=createShopServices(tt,SHOP_CONFIG);';
 const modules=['../../town/rules.js','../../week/week.js','../../bridge/bridge.js','../wharf.js','../empire.js','../business.js','../ranks.js','../guild.js'].map(rules).join('\n').replace('...bids.flat()','...[].concat(...bids)');
 const audio=read('../../spring/tt/audio.js');
 let ui=read('../play.js')
-  .replace("D_MODE&&location.hash==='#continuous'","false")
   .replace('  // SPRING_PAINTER',()=>read('../../spring/painter.js'))
   .replace('  // SPRING_AMBIENCE',()=>read('../../spring/ambience.js'))
   .replace('  // BRIDGE_SCENES',()=>read('../scenes.js'))
@@ -111,7 +111,9 @@ let ui=read('../play.js')
   .replace('  // COUNTERS',()=>read('../counters.js')+'\n'+read('../breakfast.js'))
   .replace('  // WORKBENCH',()=>read('../workbench.js'))
   .replace('  // WAYFINDER',()=>read('../guide.js'))
-  .replace('  // BRIDGE_INPUT',()=>read('../../bridge/input.js'))
+  .replace('  // BRIDGE_INPUT',()=>read('../../bridge/input.js'));
+read('../a1/compose.cjs');
+ui=require('../a1/compose.cjs')(ui,name=>read('../'+name+'.js'),{native:true})
   // Native-only UI: keep all Douyin calls and configuration out of the offline HTML.
   .replace('  function settings(){',()=>read('../../bridge/tt/services-ui.js')
     .replace('map&&trial','map').replace('importable||','').replaceAll('!trial','true')
@@ -141,18 +143,18 @@ ui=between(ui,'    const r=canvas.getBoundingClientRect();','\n  }',
   '    const v=host.view;\n    return [(ev.clientX-v.x)*W/v.w,(ev.clientY-v.y)*H/v.h];');
 if(!ui.includes('function sheetTop(')||!ui.includes('let sheetOrigin='))throw Error('Missing confirmation guard');
 ui=between(ui,"  document.addEventListener('visibilitychange'",'    const {seed,...visible}=s;',
-  '  host.bind(()=>{syncParcel();releaseTouches();pressed=null;music.pause();host.stop(raf);},()=>{music.resume();fit();});\n'+
+  '  host.bind(()=>{keepKitchen();syncParcel();releaseTouches();pressed=null;music.pause();host.stop(raf);},()=>{music.resume();fit();});\n'+
   '  function inspectWeek(){\n    const {x,y,w}=host.view,frame={x,y,scale:w/W};\n')
   .replace('...visible,ready,muted,hits','...visible,frame,ready,muted,hits');
 ui=between(ui,'  const entries=Object.entries(files)', '\n})();',[
-  '  const ids=Object.keys(ART);',
+  '  const ids=Object.keys(ART).filter(id=>!breakfastFiles.includes(id));',
   '  let left=ids.length;',
   '  fit();',
   "  host.warning.textContent='正在整理柜台…';host.present(canvas);",
   '  for(const id of ids)host.image(id,asset=>{',
   '    if(!asset){host.present(canvas);return;}',
   '    sprites[id]=asset;',
-  "    if(--left===0){host.warning.textContent='';ready=true;fit();}",
+  "    if(--left===0){host.warning.textContent='';ready=true;fit();requestBreakfast();}",
   '  });'
 ].join('\n'));
 for(const f of ['wharf/bloom.js','wharf/service.js','wharf/road.js','wharf/watch.js','wharf/wishes.js','wharf/wish-art.js','wharf/opening.js','wharf/cart.js','wharf/daylight.js','wharf/living.js','wharf/convoy-ui.js','wharf/dispatch.js','wharf/freight-ui.js','wharf/shop-ui.js','wharf/themes.js','wharf/floor.js','wharf/league-ui.js','wharf/walkers.js','wharf/fleet.js','wharf/growth.js','spring/painter.js','spring/ambience.js','wharf/scenes.js','bridge/input.js','wharf/street.js','wharf/voyage.js','wharf/market-scenes.js','wharf/world.js','wharf/counters.js','wharf/breakfast.js','wharf/rank-ui.js','wharf/guild-ui.js','wharf/route-ui.js','wharf/workbench.js','wharf/guide.js']){
@@ -165,8 +167,8 @@ for(const hook of ['perksHome();','perksBook(y);','if(perksAction(id))','service
 if(!runtime.includes('services.bind(')||runtime.includes('tt.onShow('))throw Error('Unexpected listener');
 // Scope-aware identifier shortening keeps both rule engines in one local package.
 const binary=process.env.ESBUILD_BINARY_PATH||'esbuild';
-const compress=text=>require('node:child_process').execFileSync(binary,[
-  '--minify-syntax','--minify-identifiers','--minify-whitespace','--charset=utf8','--target=esnext','--legal-comments=inline'
+const compress=(text,keepNames=false)=>require('node:child_process').execFileSync(binary,[
+  ...(keepNames?[]:['--minify-syntax','--minify-identifiers']),'--minify-whitespace','--charset=utf8','--target=esnext','--legal-comments=inline'
 ],{input:text,encoding:'utf8',windowsHide:true,maxBuffer:2e6});
 // Minify inside the private closure, including shared drawing helpers.
 // Retain the local inspector name without publishing any global test interface.
@@ -174,28 +176,37 @@ const body=render(ui).trim().match(/^'use strict';\s*\(\(\) => \{([\s\S]*)\}\)\(
 if(!body)throw Error('Unexpected UI closure');
 const scene=compress('(()=>{'+body[1].replace('function inspectWeek(){','function inspectWeek(){/*!local-observer*/')+'})();')
   .replace(/function [\w$]+\(\)\{\s*\/\*!local-observer\*\//,'function inspectWeek(){');
-const code=["(function(tt){","'use strict';",...shopFiles,initServices,'const ART='+JSON.stringify(art)+';',runtime,
+const code=["(function(tt){","'use strict';",compress(shopFiles.join('\n'),true),initServices,'const ART='+JSON.stringify(art)+';',compress(runtime),
   compress(modules),compress(render(model)),compress(audio),scene,'})(tt);',''].join('\n');
 if((code.match(/function inspectWeek\(\)\{/g)||[]).length!==1)
   throw Error('Missing private Week inspection hook');
-if(!/\bkey\s*=\s*['"]hejie-guild-v78['"]/.test(ui)||/\b(trialKey|importable|trial)\b/.test(ui)||
-   !ui.includes('v:s.continuous?100:78')||!ui.includes('hejie-continuous-v100')||!ui.includes('legacyCount')||!ui.includes('hejie-ranks-v77')||!ui.includes('times')||!ui.includes('hejie-business-v76')||!/\bhost\.save\(key,/.test(ui)||!/\bgame\s*=\s*RiverGuild\b/.test(ui))
-  throw Error('Expected separate continuous and campaign slots');
+if(!ui.includes("key='hejie-continuous-a1'")||!ui.includes('host.save(key,')||
+   !ui.includes('host.load(key)')||!ui.includes('restoreKitchen(data,restored)')||
+   !ui.includes('keepKitchen();syncParcel();')||!ui.includes('game=RiverGuild')||
+   /hejie-(continuous-v100|guild-v78|business-v76|ranks-v77)|directKitchen|a1-quick|a1-full|localStorage|document\.|window\./.test(code))
+  throw Error('Expected only the production A1 slot and native storage');
 new (require('node:vm').Script)(code);
 const config=JSON.parse(read('project.config.json'));
 if(config.appid!=='tt8d33fb8e134b849102'||config.compileType!=='game')throw Error('Wrong project');
 
 const json=o=>JSON.stringify(o,null,2)+'\n';
-for(const api of ['checkScene','navigateToScene','onShow','checkShortcut','addShortcut','requestSubscribeMessage',
+for(const api of ['loadSubpackage','checkScene','navigateToScene','onShow','checkShortcut','addShortcut','requestSubscribeMessage',
   'createRewardedVideoAd','createInterstitialAd','requestGamePayment']){
   if(!code.includes('tt.'+api+'('))throw Error('Missing native call: '+api);
 }
-const entries={'game.js':code,'game.json':json({deviceOrientation:'portrait',showStatusBar:false}),
-  'project.config.json':json(config)};
-const size=output.reduce((n,a)=>n+a.bytes,0)+Object.values({...staged,...entries}).reduce((n,text)=>n+Buffer.byteLength(text),0);
-if(size>3.9*1024*1024)throw Error('Package exceeds 3.9 MiB: '+size);
+const entries={'game.js':code,'game.json':json({deviceOrientation:'portrait',showStatusBar:false,
+    subPackages:[{name:'breakfast',root:'breakfast/'}]}),
+  'breakfast/game.js':"'use strict';\n", 'project.config.json':json(config)};
+const all={...staged,...entries};
+const parts=Object.entries(all).filter(([file])=>file.startsWith('breakfast/'));
+if(parts.length!==4)throw Error('Expected three kitchen sprites and a package entry');
+const subBytes=parts.reduce((n,[,text])=>n+Buffer.byteLength(text),0);
+const size=output.reduce((n,a)=>n+a.bytes,0)+Object.values(all).reduce((n,text)=>n+Buffer.byteLength(text),0);
+const mainBytes=size-subBytes;
+if(mainBytes>3.9*1024*1024)throw Error('Main package exceeds 3.9 MiB: '+mainBytes);
+if(subBytes>1024*1024||size>5*1024*1024)throw Error('Breakfast package exceeds local budget: '+subBytes);
 for(const [name,contents] of Object.entries({...staged,...entries}))file(name,contents);
 fs.writeFileSync(path.join(reports,'tt-landscapes.json'),json(Object.fromEntries(Object.entries(repacked).map(([id,{data,...m}])=>[id,m]))));
-const manifest={type:'douyin-local-v101',inputs,output,bytes:output.reduce((n,v)=>n+v.bytes,0)};
+const manifest={type:'douyin-local-v101-a1',mainBytes,subBytes,inputs,output,bytes:output.reduce((n,v)=>n+v.bytes,0)};
 fs.writeFileSync(path.join(reports,'tt-build.json'),json(manifest));
-console.log(path.join(out,'game.js'),output.length,'files',manifest.bytes,'bytes');
+console.log(path.join(out,'game.js'),output.length,'files',manifest.bytes,'bytes', {mainBytes,subBytes});

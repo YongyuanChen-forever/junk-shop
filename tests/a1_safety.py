@@ -16,6 +16,7 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT/'tmp/a1-safety'
 BUILD = ROOT/'artifacts/a1'
+RELEASE = ROOT/'artifacts/v101/我的破烂小店-V10.1.html'
 SLOTS = json.loads((ROOT/'artifacts/v10/rules/fixtures.json').read_text('utf8'))
 DISHES = ['makeBun', 'makeYoutiao', 'makeEgg', 'makeSoy']
 KEY = 'hejie-continuous-v100'
@@ -40,11 +41,15 @@ def digest(f):
 
 class Run:
     """Time advances only under the test clock. No state setter in the game."""
-    def __init__(self, edge, name, width=390, seed=None, quick=True, reduced=False):
+    def __init__(self, edge, name, width=390, seed=None, quick=True, reduced=False, production=False):
         self.name = name
         self.file = BUILD/('quick.html' if quick else 'full.html')
         self.v78 = bool(seed and seed['v']==78)
         self.key = ('a1-quick/' if quick else 'a1-full/')+(OLD if self.v78 else KEY)
+        if production:
+            self.file = RELEASE
+            self.key = 'hejie-continuous-a1'
+            assert not self.v78, 'Only new saves can go in the production slot'
         self.folder = OUT/name
         self.folder.mkdir(parents=True, exist_ok=True)
         self.width = width
@@ -63,6 +68,13 @@ class Run:
             KEY: json.dumps(SLOTS['after-hire']),
             OLD: json.dumps(dict(v=78, legacyCount=0, events=[], times=[], seed=12, muted=True)),
         }
+        if production:
+            self.sentinels.update({'hejie-ranks-v77':'unreadable','hejie-business-v76':'unreadable',
+                                   'a1-quick/'+KEY:json.dumps(SLOTS['before-hire']),
+                                   'a1-full/'+KEY:json.dumps(SLOTS['tea'])})
+            p.add_init_script("""const get=Storage.prototype.getItem;
+                window.slotReads=[];
+                Storage.prototype.getItem=function(k){slotReads.push(k);return get.apply(this,arguments)};""")
         boot = self.sentinels.copy()
         if seed:
             boot[self.key] = json.dumps(seed)
@@ -83,6 +95,8 @@ class Run:
         p.clock.pause_at(when(self.start))
         p.goto(self.file.as_uri())
         self.load()
+        if production:
+            assert p.evaluate('slotReads') == [self.key], 'production consulted another slot'
 
     def load(self):
         # A simulated safe top and bottom, including a capsule-sized reserve.

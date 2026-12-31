@@ -11,11 +11,16 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 PKG = ROOT / 'douyin-v73'
 OUT = ROOT / 'tmp/round/tt'
-KEY = 'hejie-continuous-v100'
+KEY = 'hejie-continuous-a1'
+V100 = 'hejie-continuous-v100'
+DISHES = ['makeBun', 'makeYoutiao', 'makeEgg', 'makeSoy']
+ART = ['breakfast/art/afu.png', 'breakfast/art/hearthArt.png', 'breakfast/art/stoveRoom.jpg']
 CAMPAIGN = 'hejie-guild-v78'
 
-MOCK = """({w,h,top,inset,menuBottom,store,epoch})=>{
+MOCK = """({w,h,top,inset,menuBottom,store,epoch,failFirst})=>{
   window.localSave=store;
+  window.ioLog={reads:[],writes:[],packages:[],images:[]};
+  let available=false;
   window.cb={};
   window.buf=null;
   window.playTime=epoch;
@@ -31,9 +36,34 @@ MOCK = """({w,h,top,inset,menuBottom,store,epoch})=>{
       if(!buf){window.buf=c;document.body.append(c);}
       return c;
     },
-    createImage:()=>new Image(),
-    getStorageSync:k=>store[k]||'',
-    setStorageSync:(k,v)=>{if(window.noWrite)throw Error("mock full");store[k]=v},
+    loadSubpackage:({name,success,fail})=>{
+      if(name!=='breakfast')throw Error('Unexpected subpackage '+name);
+      const ok=!failFirst||ioLog.packages.length>0;
+      ioLog.packages.push({name,ok});
+      setTimeout(()=>{
+        available=ok;
+        if(ok)success({errMsg:'loadSubpackage:ok'});
+        else fail({errMsg:'loadSubpackage:fail simulated offline'});
+      },0);
+      return {};
+    },
+    createImage:()=>{
+      const image=new Image();
+      image.addEventListener('load',()=>{
+        const src=new URL(image.src).pathname.slice(1);
+        if(src.startsWith('breakfast/')){
+          if(tt.loadSubpackage&&!available)throw Error('Image before package load: '+src);
+          ioLog.images.push(src);
+        }
+      });
+      return image;
+    },
+    getStorageSync:k=>{ioLog.reads.push(k);return store[k]||'';},
+    setStorageSync:(k,v)=>{
+      ioLog.writes.push(k);
+      if(window.noWrite)throw Error("mock full");
+      store[k]=v;
+    },
     createInnerAudioContext:()=>({pause(){},play(){},stop(){},destroy(){},onError(){}}),
     getLaunchOptionsSync:()=>({}),
     checkShortcut:o=>o.success({status:{exist:false}}),addShortcut:()=>{},
@@ -60,12 +90,18 @@ def check(browser, code, slot, dims):
     trace = []
     errors = []
     page = None
+    boots = []
+    # Old slots remain byte-identical and are never replayed as the A1 world.
+    prior = json.dumps(dict(v=78,seed=26,events=[],times=[],legacyCount=0,muted=True))
+    legacy = {V100:json.dumps(slot), CAMPAIGN:prior,
+              'hejie-ranks-v77':'old v77', 'hejie-business-v76':'old v76',
+              'a1-quick/'+V100:json.dumps(slot), 'a1-full/'+V100:json.dumps(slot)}
 
     def relay(route):
         suffix = route.request.url.removeprefix('https://shop.invalid/')
         if not suffix:
             route.fulfill(content_type='text/html', body='<body></body>')
-        elif re.fullmatch(r'art/\w+\.(?:jpg|png)',suffix):
+        elif suffix in ART or re.fullmatch(r'art/\w+\.(?:jpg|png)',suffix):
             route.fulfill(path=PKG / suffix)
         else:
             route.abort()
@@ -74,18 +110,41 @@ def check(browser, code, slot, dims):
         assert not errors, errors
         return page.evaluate('inspectLocal()')
 
-    def boot(store):
-        nonlocal page
+    def audit(failed=False, bundled=False):
+        io = page.evaluate('ioLog')
+        assert legacy.keys().isdisjoint(io['reads'] + io['writes']), io
+        assert {k:v for k,v in saved().items() if k!=KEY} == legacy, io
+        assert all(not k.startswith('hejie-') or k==KEY for k in io['writes']), io
+        if bundled:
+            assert not io['packages'], io
+        else:
+            assert io['packages'] and io['packages'][-1]['ok'] != failed, io
+        assert sorted(io['images']) == ([] if failed else sorted(ART)), io
+        boots.append(io)
+
+    def loaded():
+        page.wait_for_function('ioLog.images.length >= 3', timeout=9000)
+        tick(100)
+
+    def boot(store, fail_first=False, bundled=False):
+        nonlocal page, epoch
         if page:
+            # An in-flight plate keeps its absolute deadline on cold boot.
+            epoch = page.evaluate('Date.now()')
+            audit()
             page.context.close()
         page = browser.new_page(viewport={'width':w,'height':h},service_workers='block')
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.route('**/*', relay)
         page.goto('https://shop.invalid/')
-        page.evaluate(MOCK,dict(w=w,h=h,top=top,inset=inset,menuBottom=menu,store=store,epoch=epoch))
+        page.evaluate(MOCK,dict(w=w,h=h,top=top,inset=inset,menuBottom=menu,store={**legacy,**store},epoch=epoch,failFirst=fail_first))
+        if bundled:
+            page.evaluate("delete tt.loadSubpackage")
         page.add_script_tag(content=code)
         assert not errors, errors
         page.wait_for_function('inspectLocal().ready && inspectLocal().hits.length>0', timeout=9000)
+        if not fail_first:
+            loaded()
         tick(1260)
         return state()
 
@@ -106,7 +165,9 @@ def check(browser, code, slot, dims):
         for action,rect in rects.items():
             assert min(rect[2:])>=44,(name,action,rect)
         rows.append(dict(scene=name,frame=frame,cash=a['cash'],stage=a['stage'],modal=a['modal'],
-                         rate=a['shopIncome']['rate'],logical=rects))
+                         rate=a['shopIncome']['rate'],pending=a['shopIncome']['amount'],
+                         kitchen=a.get('kitchen'),staff=a['business']['staff'].get('bun'),
+                         last=a['log'][-1:],logical=rects))
         data=page.evaluate("buf.toDataURL()")
         (OUT/f'{w}-{name}.png').write_bytes(base64.b64decode(data.split(',')[1]))
         return a
@@ -118,37 +179,47 @@ def check(browser, code, slot, dims):
         f=a['frame']
         return [f['x']+f['scale']*(b['x']+b['w']/2),f['y']+f['scale']*(b['y']+b['h']/2)]
 
-    def send(phase,pt):
+    def send(phase,pt,after=None):
         trace.append([phase,*pt])
         page.evaluate('a=>touch(a)',[phase,*pt])
-        tick(70 if phase=='Start' else 480)
+        tick(after if after is not None else (70 if phase=='Start' else 480))
 
-    def tap(key):
+    def tap(key,after=480):
         pt = center(key)
         send('Start',pt)
-        send('End',pt)
+        send('End',pt,after)
 
     def saved():
         return page.evaluate('localSave')
 
+    def events():
+        return json.loads(saved()[KEY])['events']
+
+    def snapshot():
+        # Hide can persist the kitchen's first snapshot. A cancelled tap may
+        # never change the business log, orders or stove state.
+        a=state()
+        return (a['cash'],a['log'],a.get('kitchen'),events() if KEY in saved() else [])
+
     def interruption(key):
         pt=center(key)
-        before=saved()
+        before=snapshot()
         send('Start',pt)
         page.evaluate("cb.Hide({})")
         tick(1500)
         page.evaluate("cb.Show({})")
         tick(450)
         send('End',pt)
-        assert saved()==before
+        assert snapshot()==before
         send('Start',pt)
         send('Cancel',pt)
         send('End',pt)
-        assert saved()==before
+        assert snapshot()==before
 
     boot({})
     a=snap('start')
-    assert a['stage']=='buy' and a['cash']==60
+    assert a['continuous'] and a['stage']=='buy' and a['cash']==60 and not a['muted']
+    assert saved()==legacy
     interruption('item')
     assert state()['cash']==60
     page.evaluate('window.noWrite=true')
@@ -162,15 +233,8 @@ def check(browser, code, slot, dims):
     a=boot(saved())
     assert a['cash']==40 and a['stage']=='clean' and not a['diskError']
     snap('resume')
-    prior=json.dumps(dict(v=78,seed=26,events=[],times=[],legacyCount=0,muted=True))
-    a=boot({CAMPAIGN:prior})
-    assert not a.get('continuous') and saved()[CAMPAIGN]==saved()[CAMPAIGN+'-before-d10']==prior
-    tap('item')
-    assert KEY not in saved() and saved()[CAMPAIGN+'-before-d10']==prior
-    assert json.loads(saved()[CAMPAIGN])['events']==['buy']
-    a=boot({CAMPAIGN:prior,KEY:json.dumps(slot)})
+    a=boot({KEY:json.dumps(slot)})
     assert a['continuous'] and a['cash']==97 and a['muted']
-    assert saved()[CAMPAIGN+'-before-d10']==prior
     snap('town')
     tap('dMain')
     assert snap('compare')['modal']=='guild'
@@ -200,20 +264,60 @@ def check(browser, code, slot, dims):
     assert state()['cash']==62 and state()['modal']=='routes'
     assert json.loads(saved()[KEY])['events'][len(slot['events']):]==['place0:tea','route0']
     a=boot(saved())
-    assert saved()[CAMPAIGN]==saved()[CAMPAIGN+'-before-d10']==prior
     assert a['cash']==62 and a['shopIncome']['order']['job']=='makeYoutiao'
     tap('dMain')
     a=snap('cargo')
     assert a['stage']=='crafts' and a['cash']==62 and not a['diskError']
-    center('makeYoutiao')
+    assert a['shopIncome']['order']['bonus']==25
+    assert {q['job'] for q in a['kitchen']['seats']}==set(DISHES[:2])
+    assert all(q['who']!=0 for q in a['kitchen']['seats'])
 
-    # Replay only the documented v100 fixture prefix. From the unpurchased
-    # shop on, all interactions go through the bundled host touch bridge.
-    def counter_at(event):
-        n=slot['events'].index(event)+1
-        prefix=dict(slot,events=slot['events'][:n],times=slot['times'][:n])
-        return boot({KEY:json.dumps(prefix)})
-    a=counter_at('bun')
+    def pay(i, expected, label, fail_write=False):
+        old=state()
+        key='pot'+str(i)
+        assert old['kitchen']['pots'][i]['phase']=='ready'
+        tap(key,35)
+        sent=state()
+        assert sent['cash']==old['cash'] and sent['kitchen']['pots'][i]['phase']=='passing'
+        tap(key,45)
+        if fail_write:
+            durable=saved()
+            assert json.loads(durable[KEY])['kitchen']['pots'][i]['phase']=='passing'
+            page.evaluate('window.noWrite=true')
+            tick(800)
+            stalled=snap('payout-failed')
+            assert stalled['diskError'] and saved()==durable
+            assert stalled['cash']==old['cash'] and stalled['log']==old['log']
+            page.evaluate('window.noWrite=false')
+            tap('retryStove')
+        tick(1450)
+        a=snap(label)
+        assert not a['diskError'] and a['cash']==expected and len(a['log'])==len(old['log'])+1
+        assert a['log'][-1]['id']==DISHES[i] and a['log'][-1]['got']==expected-old['cash']
+        assert a['kitchen']['pots'][i] is None
+        assert a['guild']['d10']['deliveries']==old['guild']['d10']['deliveries']+1
+        return a
+
+    # Change delivery order across layouts. Only the youtiao can pay the ship.
+    tap('prep0',40)
+    tap('prep1',40)
+    tick(1900)
+    first=1 if w==390 else 0
+    a=pay(first,[110,138][first],'cargo-first',fail_write=first==1)
+    assert bool(a['shopIncome'].get('order'))==(first==0)
+    a=pay(1-first,186,'cargo-final',fail_write=first==0)
+    assert not a['shopIncome'].get('order')
+    assert [r['shipBonus'] for r in a['log'] if 'shipBonus' in r]==[25]
+    a=boot(saved())
+    assert a['cash']==186 and not a['shopIncome'].get('order')
+    assert sum('shipBonus' in r for r in a['log'])==1
+
+    # Seed only a priced event prefix. Purchase, cooking, handoff, the
+    # storefront gift and hiring then use the packaged TT touch bridge.
+    def prefix(n):
+        return {KEY:json.dumps(dict(slot,events=slot['events'][:n],times=slot['times'][:n]))}
+
+    a=boot(prefix(slot['events'].index('bun')+1))
     assert a['cash']==150 and a['stage']=='crafts'
     if a['modal']!='contract':
         snap('shutters')
@@ -221,61 +325,120 @@ def check(browser, code, slot, dims):
     pt=center('signContract')
     send('Start',pt);send('End',pt);send('Start',pt);send('End',pt)
     a=snap('breakfast')
-    assert a['cash']==70 and a['stage']=='crafts'
+    assert a['cash']==70 and a['stage']=='crafts' and events().count('buyBun')==1
+    assert [q['job'] for q in a['kitchen']['seats']]==DISHES[:2]
+    assert a['kitchen']['pots']==[None]*4
     tap('bunTools')
-    snap('management')
+    assert snap('management')['modal']=='bunTools'
     tap('resume')
     tick(700)
-    a=counter_at('deliver')
-    assert a['cash']==110
-    tap('bun')
-    if state()['stage']=='map':tap('bun')
-    snap('gift')
+    tap('prep0',30)
+    first_plate=state()['kitchen']['pots'][0]['id']
+    tap('prep0',30)
+    tap('pot0',30)
+    for i in [1,2,3]:
+        tap('prep'+str(i),30)
+    a=snap('four-cooking')
+    k=a['kitchen']
+    assert k['pots'][0]['id']==first_plate and len({p['id'] for p in k['pots']})==4
+    assert all(p['phase']=='cooking' and 1200<=p['end']-p['start']<=1800 for p in k['pots'])
+    assert [p['customer'] for p in k['pots']]==[q['id'] for q in k['seats']]+[None,None]
+    # Invalidate an unfinished gesture and require a new tap after foreground.
+    pt=center('pot0')
+    send('Start',pt)
+    page.evaluate('cb.Hide({})')
+    tick(5200)
+    page.evaluate('cb.Show({})')
+    tick(2000)
+    send('End',pt)
+    tick(75000)
+    tap('pot2')
+    tap('pot3')
+    a=snap('keep-warm')
+    assert a['cash']==70 and a['kitchen']['seats']==k['seats']
+    assert [p['id'] for p in a['kitchen']['pots']]==[p['id'] for p in k['pots']]
+    assert all(p['phase']=='ready' for p in a['kitchen']['pots'])
+    tap('pot0',45)
+    a=snap('passing')
+    assert a['cash']==70 and a['kitchen']['pots'][0]['phase']=='passing'
+    boot(saved())
+    tick(1500)
+    a=snap('gift')
+    assert a['cash']==110 and events().count('deliver')==1
+    assert a['kitchen']['pots'][0] is None
+    assert all(p['phase']=='ready' for p in a['kitchen']['pots'][1:])
     interruption('bunGift')
     tap('bunGift')
     assert snap('quote')['modal']=='bunQuote'
     pt=center('serveGift')
     send('Start',pt);send('End',pt);send('Start',pt);send('End',pt)
     a=snap('photo')
-    assert a['cash']==110 and json.loads(saved()[KEY])['events'][-1]=='hangGift'
-    center('makeBun')
-    n=slot['events'].index('hireBun')
-    a=boot({KEY:json.dumps(dict(slot,events=slot['events'][:n],times=slot['times'][:n]))})
-    assert snap('vacant')['cash']==158
+    assert a['cash']==110 and events().count('hangGift')==1
+    assert a['kitchen']['quotes'][:2]==[48,51]
+    a=pay(1,161,'vacant')
+    assert {q['job'] for q in a['kitchen']['seats']}==set(DISHES[2:])
     tap('staffOffer')
     assert snap('offer')['modal']=='contract'
     interruption('signContract')
     pt=center('signContract')
     send('Start',pt);send('End',pt);send('Start',pt);send('End',pt)
-    tick(1005)
+    tick(2100)
     a=snap('shift')
-    assert a['cash']==58 and a['shopIncome']['rate']==30 and a['stage']=='crafts'
-    tick(2300)
-    assert snap('staff')['cash']==58
-    assert json.loads(saved()[KEY])['events'].count('hireBun')==1
-    # A returning shop with both roles must not lose its existing clerk.
+    assert a['cash']==61 and a['shopIncome']['rate']==30 and a['stage']=='crafts'
+    assert a['business']['staff']['bun']=='makeYoutiao' and events().count('hireBun')==1
+    tick(60000)
+    b=snap('staff')
+    assert b['cash']==61 and b['shopIncome']['amount']==a['shopIncome']['amount']+30
+    pay(2,119,'staff-egg')
+    a=pay(3,174,'staff-soy')
+    assert a['kitchen']['pots']==[None]*4 and events().count('deliver')==4
+
     managed=dict(slot,events=slot['events']+['place0:bun','bun'],
                  times=slot['times']+[slot['times'][-1]]*2)
-    a=boot({KEY:json.dumps(managed)})
+    a=boot({KEY:json.dumps(managed)},fail_first=True)
     assert a['stage']=='crafts' and a['guild']['posts'][0]=='bun'
     assert a['business']['staff']['bun']=='makeBun'
-    assert snap('managed')['shopIncome']['rate']==60
-    center('makeBun')
+    page.wait_for_function("inspectLocal().hits.some(h=>h.id==='retryBreakfast')",timeout=5500)
+    assert not page.evaluate('ioLog.images')
+    snap('package-failed')
+    tap('retryBreakfast')
+    loaded()
+    tick(1200)
+    assert [v['ok'] for v in page.evaluate('ioLog.packages')]==[False,True]
+    b=snap('managed')
+    assert b['shopIncome']['rate']==60 and b['cash']==a['cash'] and events()==managed['events']
+    assert b['business']['staff']['bun']=='makeBun' and b['guild']['posts'][0]=='bun'
+    center('prep0')
+    a=boot({KEY:json.dumps(managed)},fail_first=True)
+    tap('back',1200)
+    b=snap('package-return')
+    assert b['stage']=='map' and not b['serving'] and b['cash']==a['cash']
+    audit(failed=True)
+    page.context.close()
+    page=None
+    a=boot({KEY:json.dumps(managed)},bundled=True)
+    center('prep0')
+    assert a['cash']==b['cash']
+    audit(bundled=True)
     page.context.close()
     return dict(width=w,height=h,safeTop=top,safeInset=inset,menuBottom=menu,
-                screens=rows,inputs=trace,errors=errors)
+                screens=rows,inputs=trace,errors=errors,boots=boots,untouched=list(legacy))
 
 
 def main():
     OUT.mkdir(parents=True,exist_ok=True)
     slot=json.loads((ROOT/'artifacts/v10/rules/fixtures.json').read_text('utf8'))['tea']
+    manifest=json.loads((PKG/'game.json').read_text('utf8'))
+    assert any(p.get('name')=='breakfast' and p['root'].rstrip('/')=='breakfast'
+               for p in manifest['subPackages'])
+    art={f:hashlib.sha256((PKG/f).read_bytes()).hexdigest() for f in ART}
     raw=(PKG/'game.js').read_bytes()
     # Export only the existing observer in an ephemeral document, never in a build.
     hook='function inspectWeek(){'
     code=raw.decode('utf8')
     assert code.count(hook)==1
     code=code.replace(hook,'window.inspectLocal=inspectWeek;'+hook)
-    result=dict(type='tt-mock-canvas',sha256=hashlib.sha256(raw).hexdigest(),cases=[])
+    result=dict(type='tt-mock-canvas',art=art,sha256=hashlib.sha256(raw).hexdigest(),cases=[])
     with sync_playwright() as pw:
         browser=pw.chromium.launch(channel='msedge',headless=True)
         for dims in [(320,568,20,0,60),(390,844,44,34,84),(412,915,54,34,94)]:

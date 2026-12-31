@@ -1,4 +1,4 @@
-// A1 kitchen, included exclusively by the offline candidate builder.
+// A1 breakfast rules for both the offline page and the Douyin game.
 // Orders reserve a plate, never coins. Only a successful RiverGuild replay
 // transaction can consume stock, release a shipment or change the wallet.
 const Hearth = (() => {
@@ -113,7 +113,7 @@ const Hearth = (() => {
       next=game.step(customer,id,ms);
       if(next===customer)return;
     }
-    const row=next.log.at(-1);
+    const row=next.log[next.log.length-1];
     if(next.stage!=='map'||next.log.length!==s.log.length+1||row.site!=='bun'||row.id!==p.job||
        row.got!==work.earn||next.cash!==s.cash+row.profit)throw Error('交付核对失败');
     const k=clone(old);

@@ -10,6 +10,11 @@ const probe=b=>JSON.parse(run('ffprobe',['-v','error','-select_streams','v:0','-
 module.exports=function scenery(root){
   const pack={};
   const specs={
+    // Retain the complete 852 × 1846 illustration. Only the two transparent
+    // sheets use the palette encoder. These three files ship together.
+    stoveRoom:['preview/wharf/a1/room.png',852,3],
+    hearthArt:['preview/wharf/a1/breakfast-atlas.png',800,256],
+    afu:['preview/wharf/a1/afu.png',352,256],
     front:['preview/bridge/art/front.png',628,11],
     lane:['douyin-v6/art/lane.jpg',616,11],
     bench:['douyin-v6/art/bench.jpg',660,10],
@@ -41,14 +46,15 @@ module.exports=function scenery(root){
     const raw=fs.readFileSync(path.join(root,source)),src=probe(raw);
     const height=2*Math.round(width*src.height/src.width/2);
     const png=quality>31;
-    const full=['world','market','farmsteads','workshops'].includes(key);
+    const breakfast=['stoveRoom','hearthArt','afu'].includes(key);
+    const full=breakfast||['world','market','farmsteads','workshops'].includes(key);
     const enc=png?require('./palette.cjs')(raw,width,height,quality,full):null;
     const data=png?enc.data:run('ffmpeg',['-v','error','-threads','1','-filter_threads','1','-i','pipe:0','-vf',
       'scale='+width+':'+height+':flags=lanczos,format=yuvj420p','-q:v',String(quality),
       '-c:v','mjpeg','-trellis','1','-f','image2pipe','pipe:1'],raw);
     const output=probe(data);
     if(output.width!==width||output.height!==height||output.codec_name!==(png?'png':'mjpeg'))throw Error('Image mismatch: '+key);
-    pack[key]={file:'art/'+key+(png?'.png':'.jpg'),alpha:enc?.alpha,bytes:data.length,source,width,height,quality,full,
+    pack[key]={file:(breakfast?'breakfast/':'')+'art/'+key+(png?'.png':'.jpg'),alpha:enc?.alpha,bytes:data.length,source,width,height,quality,full,
       sourceHeight:src.height,sourceWidth:src.width,sourceSha256:sha(raw),sha256:sha(data),data};
   }
   return pack;

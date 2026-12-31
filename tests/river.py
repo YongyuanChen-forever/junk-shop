@@ -25,7 +25,7 @@ def exercise(browser, path, width, height, closed):
     p.clock.install(time=datetime.fromtimestamp(start/1000, timezone.utc))
     p.clock.pause_at(datetime.fromtimestamp((start+5000)/1000, timezone.utc))
     p.add_init_script('localStorage.setItem(...' +
-                      json.dumps(['hejie-continuous-v100', json.dumps(slot)]) + ')')
+                      json.dumps(['hejie-continuous-a1', json.dumps(slot)]) + ')')
     p.goto(path.as_uri())
     box = p.locator('canvas').bounding_box()
 
@@ -160,7 +160,10 @@ def exercise(browser, path, width, height, closed):
         assert tap(location(.83), 'pinched roof')['site']=='bun'
         assert_map(tap('back', 'back after pinch'))
         # The order bubble is an explicit, separately actionable foreground element.
-        assert tap('guestOrder', 'order bubble')['stage']=='making'
+        opened = tap('guestOrder', 'order bubble')
+        assert opened['stage']=='crafts' and opened['site']=='bun'
+        assert 'prep0' in {h['id'] for h in opened['hits']}
+        assert opened['cash'] == first['cash']
     assert not errors, errors
     (OUT/f'{label}.json').write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding='utf8')
     print(label, len(results), 'taps passed')

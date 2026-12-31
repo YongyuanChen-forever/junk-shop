@@ -48,7 +48,11 @@
   function counterGuestA1(l,index){
     const a=kitchen.seats[index],x=l.seatX[index],bottom=l.lip+1,d=l.d;
     const i=Hearth.jobs.indexOf(a.job),p=kitchen.pots[i],ready=p?.phase==='ready';
-    const dir=index?1:-1,receipt=payments.findLast(r=>r.seat===index);
+    const dir=index?1:-1;
+    let receipt;
+    for(let n=payments.length-1;n>=0;n--){
+      if(payments[n].seat===index){receipt=payments[n];break;}
+    }
     const t=receipt&&!quiet?stamp-receipt.at:2000;
     const arriving=ease(clamp((t-425)/315)),old=t<425;
     const travel=old?ease(clamp((t-120)/305)):1-arriving;
@@ -76,7 +80,7 @@
     line([[x-8,y+21],[x+2,y+31],[x+10,y+21]],rim,1.55);
     plateArt(8+i,x-36,y,37,34);
     text(desc,x+17,y,15,ready?'#fff3ce':'#4c2d1b',71);
-    if(ship)stoveLabel(x,y-39,100,'含船单 '+s.guild.orders[0].bonus,true,14);
+    if(ship)stoveLabel(l.small&&index?267:x,y-39,l.small?82:100,'含船单 '+s.guild.orders[0].bonus,true,14);
     if(t>765&&p?.phase!=='passing'&&!bunPreview().gift.canHang){
       rounded(x-35,H*414/844-12,70,25,10,'#69391fed','#fad58e',1);
       text(Hearth.names[a.who],x,H*414/844,13,paper,65);
@@ -273,7 +277,7 @@
       totalsCache={state:s,count:rows.length,amount:rows.reduce((n,r)=>n+r.got,0)};
     }
     rounded(0,H*813/844,W,H*31/844,0,'#361804b0');
-    text('本店已售 '+totalsCache.count+' 份',91,H*827/844,13,paper,172);
+    text(locked?'只读试玩 · 进度不保存':'本店已售 '+totalsCache.count+' 份',91,H*827/844,13,paper,172);
     circle(195,H*827/844,2,paper);
     text('手作入账 '+totalsCache.amount+' 币',287,H*827/844,13,paper,172);
     if(kitchen.pots.some(p=>p?.phase==='passing'))return;

@@ -105,7 +105,8 @@ def test_path(edge, build, before, width, first, repair, total):
         return s
 
     def saved():
-        return page.evaluate("JSON.parse(localStorage.getItem('hejie-continuous-v100'))")
+        return page.evaluate('k=>JSON.parse(localStorage.getItem(k))',
+                             'hejie-continuous-v100' if before else 'hejie-continuous-a1')
 
     def capture(label):
         s = state()

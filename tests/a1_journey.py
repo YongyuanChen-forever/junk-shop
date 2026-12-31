@@ -31,7 +31,7 @@ def old_shop_drag(t, start, end, dur=10):
     t.touch('End')
 
 
-def journey(t):
+def journey(t, readonly=False):
     def step(name, cash, rate=None):
         s = t.mark(name, True)
         print(name, s['stage'], s['modal'], s['cash'], s['rate'], flush=True)
@@ -41,7 +41,8 @@ def journey(t):
         return s
 
     step('01-fresh', 60)
-    assert not t.save()
+    if not readonly:
+        assert not t.save()
     t.tap('item', 500)
     x, y = t.xy('item')
     old_shop_drag(t, (x-85*t.k, y), (x+85*t.k, y), 11)
@@ -71,6 +72,11 @@ def journey(t):
     t.pay(0)
     t.wait(650)
     step('08-first', 110, 12)
+    if readonly:
+        t.tap('serveBack' if 'serveBack' in t.ids() else 'back', 1500)
+        back=step('readonly-back',110,12)
+        assert back['stage']=='map' and not back['serving']
+        return
     t.tap('bunGift', 800)
     assert step('09-preview', 110)['modal'] == 'bunQuote'
     t.tap('serveGift', 1400)

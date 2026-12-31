@@ -31,11 +31,9 @@ for(const id of ['east','hills','market','farmsteads','workshops','harbor','merc
 art('world','art/banks.png');
 load('build.cjs');
 const script=f=>load(f+'.js').toString('utf8');
-if(a1){
-  for(const [id,file] of [['afu','afu'],['hearthArt','breakfast-atlas'],['stoveRoom','room']])
-    art(id,'a1/'+file+'.png');
-  load('a1/compose.cjs');
-}
+for(const [id,file] of [['afu','afu'],['hearthArt','breakfast-atlas'],['stoveRoom','room']])
+  art(id,'a1/'+file+'.png');
+load('a1/compose.cjs');
 let play=script('play').replace('  // SPRING_PAINTER',()=>script('../spring/painter'))
   .replace('  // SPRING_AMBIENCE',()=>script('../spring/ambience'))
   .replace('  // BRIDGE_SCENES',()=>script('scenes'))
@@ -50,7 +48,7 @@ let play=script('play').replace('  // SPRING_PAINTER',()=>script('../spring/pain
   .replace('  // WORKBENCH',()=>script('workbench'))
   .replace('  // WAYFINDER',()=>script('guide'))
   .replace('  // BRIDGE_INPUT',()=>script('../bridge/input'));
-if(a1)play=require('./a1/compose.cjs')(play,script,quick);
+play=require('./a1/compose.cjs')(play,script,{isolated:a1,quick});
 const scripts=['const TownFiles='+JSON.stringify(assets)+';',...['../town/rules','../week/week','../bridge/bridge','wharf','empire','business','ranks','guild','../atelier/model','../week/sound'].map(script),play];
 const pins=[],tags=scripts.map(source=>{
   const code=source.replace(/\r\n?/g,'\n').replace(/<(?=\/script)/gi,'\\x3c');
@@ -61,5 +59,5 @@ const pins=[],tags=scripts.map(source=>{
 const html=load('index.html').toString('utf8').replace('HASHES',()=>pins.join(' ')).replace('<!--BUNDLE-->',()=>tags.join('\n'));
 fs.mkdirSync(out,{recursive:true});
 const file=path.join(out,name);fs.writeFileSync(file,html);record(file,Buffer.from(html));
-fs.writeFileSync(path.join(out,a1?name+'.json':'manifest.json'),JSON.stringify({type:a1?'offline-kitchen-a1':'offline-v101',manifest},null,2));
+fs.writeFileSync(path.join(out,a1?name+'.json':'manifest.json'),JSON.stringify({type:a1?'offline-kitchen-a1':'offline-v101-a1',manifest},null,2));
 console.log(manifest.at(-1));

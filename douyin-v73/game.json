@@ -1,4 +1,10 @@
 {
   "deviceOrientation": "portrait",
-  "showStatusBar": false
+  "showStatusBar": false,
+  "subPackages": [
+    {
+      "name": "breakfast",
+      "root": "breakfast/"
+    }
+  ]
 }

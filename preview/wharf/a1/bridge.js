@@ -62,7 +62,7 @@
   const changingSeat=slot=>!quiet&&payments.some(q=>q.seat===slot&&stamp-q.at<595);
   function kitchenIntent(id){
     if(id==='retryStove')return 'retry';
-    const index=+id.at(-1);
+    const index=+id.slice(-1);
     const seat=id.startsWith('seat')?kitchen.seats[index]:null;
     const i=seat?Hearth.jobs.indexOf(seat.job):index,p=kitchen.pots[i];
     const job=Hearth.jobs[i],order=kitchen.seats.find(a=>a.job===job);
@@ -80,7 +80,9 @@
     return {job:offers[Hearth.jobs.indexOf(first.job)],priority:first.job===priority};
   }
   function kitchenTick(){
-    if(locked||!Hearth.active(s))return;
+    // Read-only play still runs a complete kitchen in memory. The damaged
+    // slot must remain untouched, including the transaction write below.
+    if(!Hearth.active(s))return;
     const ms=Date.now();
     Hearth.tick(kitchen,ms);
     if(!bunAtDesk())return;
@@ -101,7 +103,7 @@
         kitchen:tx.k,kitchenInside:true};
       // Publish the wallet, ticket, customer and stove release together.
       // On storage failure leave the durable passing plate intact for retry.
-      try{localStorage.setItem(key,JSON.stringify(snapshot));}
+      try{if(!locked)localStorage.setItem(key,JSON.stringify(snapshot));}
       catch(_){failedWrite=diskError=true;return;}
       const old=kitchen.seats[tx.seat],at=now();
       diskError=false;
@@ -128,7 +130,7 @@
       failedWrite=false;save();
       failedWrite=diskError;nextFrame();return true;
     }
-    const n=+id.at(-1),guest=id.startsWith('seat')?kitchen.seats[n]:null;
+    const n=+id.slice(-1),guest=id.startsWith('seat')?kitchen.seats[n]:null;
     const i=guest?Hearth.jobs.indexOf(guest.job):n,p=kitchen.pots[i],ms=Date.now();
     let changed=false;
     if(id.startsWith('prep'))changed=Hearth.start(kitchen,i,ms);
